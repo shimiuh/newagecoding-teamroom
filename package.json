@@ -14,6 +14,7 @@
     "pretest": "npm run build",
     "test": "node --test tests/*.test.mjs",
     "verify": "npm run typecheck && npm test && npm run check:applications",
+    "board": "node scripts/sync-board.mjs",
     "check:applications": "node scripts/check-applications.mjs",
     "pretest:browser": "npm run build",
     "test:browser": "node tests/browser.mjs && node tests/workspace-browser.mjs",

@@ -278,3 +278,17 @@ body:has(dialog[open]){overflow:hidden}
 .github-sign code{background:var(--paper,#fff);line-height:1.65;overflow-wrap:anywhere;user-select:all}
 .remote-pr span{min-width:0;overflow-wrap:anywhere}
 .remote-pr a{line-height:1.8}
+.board-filters{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px}
+.board-group h3{font-size:15px;margin:25px 0 12px}
+.board-group details{margin:0;padding:12px 2px;border:0;border-top:1px solid var(--line);border-radius:0}
+.board-group summary{display:flex;align-items:center;gap:10px;justify-content:space-between;cursor:pointer;font-size:14px}
+.board-group summary:before{content:'›';font-size:19px;color:var(--indigo)}
+.board-group details[open] summary:before{transform:rotate(90deg)}
+.board-group summary>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.board-group summary small{margin-top:3px;display:block;line-height:1.4}
+.board-group p{font-size:14px}
+.board-group .buttons{gap:22px;font-size:14px}
+@media(max-width:570px){.board-filters{grid-template-columns:1fr;gap:0}.board-group summary{flex-wrap:wrap}.board-group summary>span:first-child{flex-basis:80%}.board-group summary>span:last-child{margin-left:19px}}
+.review-topics .topic-rule{border-top:1px solid var(--line);padding:14px 0;margin-top:12px;font-size:14px}
+.review-topics .topic-rule p{margin:5px 0}
+.review-topics details{border-radius:0;box-shadow:none;padding:10px 0}

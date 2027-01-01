@@ -69,6 +69,7 @@ export async function startWorkspace({storage=dataHome(),port=0,provider,config=
       if(req.headers.origin&&req.headers.origin!==url)throw denied()
       if(req.method==='GET'){
         if(path==='/health')return send(200,{service:'Teamroom',version:1})
+        if(path==='/list.mjs'||path==='/list.css')return await asset(resolve(import.meta.dirname,'templates/app'),path,res)
         if(path!=='/'&&!files.has(path))throw missing()
         try{return await asset(web,path==='/'?'/workspace.html':path,res)}
         catch{throw missing()}
@@ -80,7 +81,8 @@ export async function startWorkspace({storage=dataHome(),port=0,provider,config=
       const token=req.headers.authorization?.match(/^Bearer ([-\w]{43})$/)?.[1]
       const output=await handle(name,body,token,AbortSignal.any([abort.signal,AbortSignal.timeout(75000)]))
       if(Buffer.isBuffer(output)){
-        res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="teamroom-project.bundle"'})
+        const filename=name==='candidate'?'review-candidate.bundle':'teamroom-project.bundle'
+        res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="'+filename+'"'})
         return res.end(output)
       }
       send(200,output)

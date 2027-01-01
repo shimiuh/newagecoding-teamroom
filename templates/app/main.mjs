@@ -2,6 +2,18 @@ const $=id=>document.getElementById(id)
 const data=await fetch('/settings').then(r=>r.json())
 document.title=$('name').textContent=data.name
 $('language').textContent=data.stack.toUpperCase()
+if(data.profile==='records'){
+  const {mountList}=await import('./list.mjs')
+  $('utility').hidden=true
+  $('records').hidden=false
+  await mountList($('records'),data.tasks,async op=>{
+    const response=await fetch('/records',{method:'POST',headers:{'Content-Type':'application/json','X-Application':data.nonce},
+      body:JSON.stringify(op||{action:'list'})})
+    const result=await response.json()
+    if(!response.ok)throw Error(result.error||'This list is unavailable. Refresh to continue.')
+    return result
+  },'Stored on this computer. Export a copy before removing records.')
+}else{
 for(const t of data.tasks)$('module').append(new Option(t.title,t.id))
 let asText=false,last
 const format=v=>typeof v==='string'?v:JSON.stringify(v,null,2)
@@ -32,4 +44,5 @@ document.querySelector('form').onsubmit=async event=>{
     $('reuse').hidden=false
   }catch(e){$('result').textContent=e.message}
   finally{send.disabled=$('module').disabled=false}
+}
 }

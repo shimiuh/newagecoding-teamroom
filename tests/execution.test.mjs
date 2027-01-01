@@ -17,6 +17,16 @@ for(const stack of ['javascript','python','typescript'])test(stack+' travels thr
   assert.equal(task.evidence.qa.sha,task.head)
   assert.notEqual(task.evidence.review.environment.id,task.evidence.qa.environment.id)
   assert.equal(p.packet.tree,p.finished.tree)
+  for(const [kind,e] of Object.entries(task.evidence)){
+    assert.equal(e.receipt.environment,e.environment.id)
+    assert.equal(e.receipt.policy,p.policy)
+    assert.equal(e.receipt.design,p.design.revision)
+    assert.equal(e.receipt.head,task.head)
+    assert.deepEqual(e.receipt.requirements,task.acceptance)
+    assert.ok(e.receipt.command.includes(kind==='qa'?'acceptance/':'tests/'))
+  }
+  assert.match(p.packet.body,/Approval trail/)
+  assert.ok(p.packet.body.includes(p.policy))
   assert.equal(p.approvals.filter(a=>a.actor===b.partner).length,4)
   assert.equal(p.approvals.at(-1).actor,b.lead)
   assert.equal(b.ledger.jobs(p.id).filter(j=>j.kind==='repair').length,1)

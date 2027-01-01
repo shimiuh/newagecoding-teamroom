@@ -47,10 +47,12 @@ export const pilotSample={name:'Reading list',stack:'javascript',
   must:['Remove blank titles','Remove exact duplicates','Sort the remaining titles alphabetically'],
   limits:['Use plain English text','No network access','Do not store personal data'],
   example:'Input ["Zoo","Amber","","Zoo"] returns ["Amber","Zoo"].'}
+export const profileOptions=[['utility','Feature utility · input and result'],['records','Saved list · items, due dates and notes']]
 export function intakeForm(seed={},update=false){
   return form(update?'seed':'new',
     (update?`<p class="callout">${esc(seed.idea)}</p>`:
       `<div class="pair">${tag('name','Project name',seed.name,'text','required maxlength="75" placeholder="My project"')}${pick('stack','Language',stackOptions,seed.stack)}</div>
+      ${pick('profile','Application type',profileOptions,seed.profile)}
       ${area('idea','What should the team build?',seed.idea,'required rows="3" maxlength="3000" placeholder="Describe the problem and who it affects."')}
       <small>Your original request is preserved. You can fill in the rest later.</small>`)+
       tag('user','Who will use it?',seed.user,'text','maxlength="300"')+

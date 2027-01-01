@@ -145,7 +145,7 @@ export function intakeDetails(p){
 function flow(s){
   const {p,history,remote}=s.current
   const lead=isLead(s)
-  return `<div class="page-title"><div><div class="eyeline">${badge(languages[p.stack])} ${badge(p.repository?'GitHub linked':'Local Git','green')} ${p.cycle>1?badge('Cycle '+p.cycle):''}</div><h1>${esc(p.name)}</h1></div>
+  return `<div class="page-title"><div><div class="eyeline">${badge(languages[p.stack])} ${p.profile==='records'?badge('Saved list','blue'):''} ${badge(p.repository?'GitHub linked':'Local Git','green')} ${p.cycle>1?badge('Cycle '+p.cycle):''}</div><h1>${esc(p.name)}</h1></div>
     <div class="buttons">${btn('brief','View intake',{ico:'book'})}${lead&&p.phase==='intake'?btn('seed','Edit details'):''}</div></div>
     <section class="panel process">${heading('Team flow',badge(p.approvals.filter(a=>a.current).length+' approved'))}${pipeline(s,p)}${nextAction(s)}</section>
     <div class="columns"><div class="column">${tasks(s)}
@@ -201,6 +201,7 @@ function code(s){
   const task=p.tasks.find(t=>t.id===s.task)||p.tasks[0]
   const file=s.file?.head&&s.file.task===task?.id&&s.file.head===task?.head?s.file:null
   return `<div class="page-title"><h1>Code & tests</h1>${p.finished?btn('bundle','Download Git bundle',{ico:'download',style:'primary'}):''}</div>
+    ${p.finished&&p.profile==='records'?`<section class="panel">${heading('Saved list',btn('open-list','Open application',{style:'primary',ico:'play'}))}<p>Members can add and edit shared records here. Data stays in this local workspace and is separate from the Git bundle.</p></section>`:''}
     ${p.finished?`<div class="callout positive">Verified handoff ${branch(p.finished.head)} · Tree ${branch(p.finished.tree)}. Clone the bundle with <code>git clone teamroom-project.bundle my-project</code>. Review the modules, then run <code>node start.mjs</code> inside the new directory.</div>`:''}
     ${!task?none('Waiting for an approved design','Implementation branches will appear here.'):`<div class="columns code-cols"><div class="column">
     <section class="panel">${heading(p.finished?'Run application':'Feature preview',status(task.status))}
@@ -321,6 +322,7 @@ function account(s){
     <div class="buttons">${btn('plan','Continue with ChatGPT')}${usageLink}</div>
     <small>Plan access and project grants are separate. Provider tokens stay in memory until disconnect or server restart. To use local Ollama, choose Add connection in Team & access.</small></section>
     ${a.admin?`<section class="panel">${heading('Workspace controls',badge(s.stopped?'Stopped':'Running',s.stopped?'red':'green'))}
+    ${btn('board','Implementation board',{ico:'queue'})}
     <p>Halting stops active jobs and blocks the entire queue. You can still sign in and inspect saved work.</p>
     ${btn('halt',s.stopped?'Restart workers':'Stop all workers',{style:s.stopped?'primary':'danger',ico:s.stopped?'play':'hand'})}</section>`:''}</div>
     <div class="column"><section class="panel">${heading('Private archives',btn('import','Import',{ico:'upload'}))}
@@ -346,6 +348,19 @@ export function page(s){
     </main></div>`
 }
 
+function guideReview(s,r,mine){
+  const topics=s.catalog?.coverage?.filter(t=>t.gate===r.gate)||[]
+  if(!topics.length)return ''
+  const groups=[...new Set(topics.map(t=>t.guide))]
+  return `<details class="review-topics"><summary>Playbook · ${topics.length} topics across ${groups.length} guides</summary>
+    <p>Check the relevant points for this revision. Record any exclusions from human review. Automated checks stay required.</p>
+    ${groups.map(group=>`<details><summary>${esc(group)}</summary>
+      ${topics.filter(t=>t.guide===group).map(t=>`<div class="topic-rule"><strong>${t.id} · ${esc(t.title)}</strong> ${badge(t.mode)}
+        <p>${esc(t.rule)}</p><small>${t.test?esc(t.test):'Review check '+t.check} · ${esc(t.evidence)}</small></div>`).join('')}</details>`).join('')}
+    ${mine?area('exceptions','Topic exclusions and reasons · optional','','rows="2" maxlength="3200" placeholder="One per line. Start with a topic ID, a space and the reason."'):''}
+    <small>Policy ${esc(short(s.current.p.policy))}</small>
+  </details>`
+}
 export function approval(s,index,file){
   const {p,members,reviews,remote,queue}=s.current
   const r=reviews[index]
@@ -355,16 +370,52 @@ export function approval(s,index,file){
   const candidate=remote?.reviews?.[(r.task||'project')+'-'+r.gate]
   const record=candidate?.revision===r.revision?candidate:null
   const canVerify=!p.repository||(remote?.enabled&&!p.repository.reconcile&&record&&remote.mapped?.[r.owner])
+  const candidateBranch=t?.branch||(r.gate==='release'?p.packet?.branch:null)
+  const verify=t?(p.stack==='python'?'python3 -I -B -S verify.py ':'node verify.mjs ')+t.source+' '+(r.gate==='qa'?t.testFile.replace('tests/','acceptance/'):t.testFile):''
   const body=`<div class="eyeline">${badge('Review '+r.phase+' of 5','blue')}${branch(r.revision)} ${badge(userLabel(members,r.owner))}</div>
     ${doc?`<div class="copy document">${esc(doc.body)}</div>`:''}
     ${r.gate==='design'?p.tasks.map(x=>`<details><summary>${x.id} · ${esc(x.title)}</summary>${proof(x)}</details>`).join(''):''}
     ${t?proof(t):''}
     ${file?`<details open><summary>Candidate diff</summary>${diff(file.diff)}</details>`:''}
+    ${candidateBranch&&r.ready&&(mine||isLead(s))?`<details class="reproduce">
+      <summary>Reproduce this revision</summary>
+      <p>This bundle contains the candidate branch and its history. Inspect the code in a disposable environment before running it. Confirm the revision matches the one below.</p>
+      ${btn('candidate','Download candidate',{ico:'download'})}
+      <pre>git clone -b ${esc(candidateBranch)} review-candidate.bundle review
+cd review
+git rev-parse HEAD
+# ${esc(r.revision)}
+${esc(verify||'# Follow each verification step in README.md.')}</pre>
+    </details>`:''}
     ${p.repository?reviewInstructions(s,record,r.owner):''}`
   return body+(mine?`<form data-form="review"><input type="hidden" name="index" value="${index}">
+    ${guideReview(s,r,mine)}
     <h3>Required checks</h3>${r.checks.map((label,i)=>check('c'+i,label,'')).join('')}
     ${area('note','Review rationale or requested changes','','required maxlength="1600" rows="3"')}
     ${feedback}<footer><button type="submit" name="choice" value="return" class="danger">Request changes</button>
     <button name="choice" type="submit" value="approve" class="primary" ${!r.ready||queue.length||s.stopped||!canVerify?'disabled':''}>${p.repository?'Verify approval':r.gate==='release'?'Approve handoff':'Approve revision'}</button></footer>
-  </form>`:`<p class="callout">Waiting for ${esc(userLabel(members,r.owner))} to review this revision.</p>`)
+  </form>`:`${guideReview(s,r,mine)}<p class="callout">Waiting for ${esc(userLabel(members,r.owner))} to review this revision.</p>`)
+}
+
+export function boardPanel(b){
+  if(!b)return none('No local board snapshot','An operator can run npm run board -- owner/repository numeric-id to import the reviewed issue list on this computer.')
+  const count=b.work.filter(i=>i.state==='closed').length
+  const tested=b.work.filter(i=>i.evidence?.[0]==='Tested').length
+  const groups=[...new Set(b.work.map(i=>i.milestone))]
+  return `<p>${esc(b.slug)} · Updated ${date(b.at)}</p>
+    <div class="eyeline">${badge(b.work.length+' packages','blue')} ${badge(count+(count===1?' issue closed':' issues closed'))} ${badge(tested+' tested','green')}</div>
+    <p>Issue state comes from the last GitHub snapshot. Test coverage and human sign-off are tracked separately.</p>
+    <div class="board-filters">${tag('board-search','Find a package','','search','placeholder="Look up a role, issue or task"')}
+    ${pick('board-filter','Evidence',[['','All evidence'],...['Tested','Access needed','Live trial','Human review'].map(v=>[v,v])])}</div>
+    <small id="board-count" aria-live="polite">${b.work.length} packages</small>
+    ${groups.map(group=>`<section class="board-group"><h3>${esc(group)}</h3>${b.work.filter(x=>x.milestone===group).map(row=>{
+      const [status,summary,file]=row.evidence||['Human review','Review evidence.','']
+      return `<details data-evidence="${esc(status)}"><summary>
+        <span><strong>${esc(row.id)} · ${esc(row.summary)}</strong><small>${esc(row.role)} · #${row.number} · ${esc(row.state)}</small></span>
+        ${badge(status,status==='Tested'?'green':status==='Access needed'?'red':'blue')}</summary>
+        <p>${esc(summary)}</p><small>Acceptance evidence</small><p>${esc(row.acceptance)}</p>
+        <p>${row.pending.length?'Open prerequisites · '+esc(row.pending.join(', ')):'No open prerequisites'} · ${esc(row.fields.Decision)}</p>
+        <div class="buttons">${gitLink(row.url,'Issue #'+row.number)} ${file?gitLink('https://github.com/'+b.slug+'/blob/main/tests/'+file+'.test.mjs','Test coverage'):''}</div>
+      </details>`
+    }).join('')}</section>`).join('')}`
 }

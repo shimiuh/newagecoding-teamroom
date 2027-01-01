@@ -107,3 +107,35 @@ test('three failed verifications for one step pause it independently of human re
   assert.equal(t.failures,0)
   assert.equal(actorFor('repair'),'jules')
 })
+
+test('the current gate records scoped topic exceptions and cannot waive automated or unrelated controls',async()=>{
+  const {validateControls}=await import('../scripts/verify-controls.mjs')
+  validateControls()
+  const p=start()
+  submit(p,{body:'Test brief'})
+  const r=availableReviews(p)[0]
+  const action={...r,type:'approve',note:'Scoped review.'}
+  for(const exceptions of ['1.1.1 cannot waive automatic','4.1.1 unrelated','1.3.1','1.3.2 reason\n1.3.2 duplicate',{}]){
+    assert.throws(()=>command(p,{...action,exceptions},'partner'))
+    assert.equal(p.approvals.length,0)
+  }
+  command(p,{...action,exceptions:'1.2.17 Single locale agreed for this release.'},'partner')
+  const receipt=p.approvals[0]
+  assert.equal(receipt.topics.length,79)
+  assert.ok(!receipt.topics.includes('1.2.17'))
+  assert.equal(receipt.disposition.exceptions[0].id,'1.2.17')
+  assert.ok(receipt.disposition.automatic.includes('1.1.1'))
+  assert.equal(receipt.policy,p.policy)
+})
+test('job drivers include the actual verification command, approved requirements, dependencies and file limits',()=>{
+  const p=engineering()
+  const j=upcoming(p)[0]
+  assert.ok(j.driver.context.length<=3)
+  assert.deepEqual(j.driver.acceptance,[1,2,3])
+  assert.equal(j.driver.verify,'node verify.mjs src/task-1.mjs tests/task-1.json')
+  assert.equal(j.driver.allowed,'tests/task-1.json')
+  assert.equal(j.driver.maxLines,50)
+  assert.equal(j.driver.spec,p.design.revision)
+  assert.ok(j.driver.controls.includes('3.2.1'))
+  assert.ok(j.driver.stopAfter)
+})

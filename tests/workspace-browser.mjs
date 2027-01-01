@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
+import { spawn,execFileSync } from 'node:child_process'
+import { once } from 'node:events'
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, mkdirSync,rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync,rmSync,writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium,webkit } from 'playwright-core'
 import { setTimeout as wait } from 'node:timers/promises'
 import { startWorkspace } from '../service.mjs'
+import { syntheticBoard } from './fixtures/projects.mjs'
 import { fixtureProvider,sample } from './fixtures/bench.mjs'
 
 mkdirSync('test-results/browser',{recursive:true})
@@ -55,11 +58,29 @@ async function check(engine){
     await p.locator('.focus button[data-do="review"]').click()
     const form=p.locator('dialog [data-form="review"]')
     await form.waitFor()
-    await form.locator('textarea').fill('Fixture reviewer confirmed the current evidence.')
+    await form.locator('textarea[name=note]').fill('Fixture reviewer confirmed the current evidence.')
+    if(n===1){
+      await form.locator('.review-topics > summary').click()
+      assert.equal(await form.locator('.topic-rule').count(),80)
+      await form.locator('[name=exceptions]').fill('1.2.17 Only one language is in scope for this synthetic run.')
+      await form.locator('.review-topics > summary').click()
+    }
     const boxes=form.locator('input[type=checkbox]')
     assert.equal(await boxes.count(),4)
     for(const box of await boxes.all())await box.check()
     assert.match(await p.locator('dialog').textContent(),new RegExp('Review '+n+' of 5'))
+    if(n===3||n===5){
+      await form.locator('xpath=..').locator('details.reproduce summary').click()
+      const event=p.waitForEvent('download')
+      await doIt(p,'candidate')
+      const path=join(root,'review-'+n+'.bundle')
+      await (await event).saveAs(path)
+      const exact=execFileSync('git',['bundle','list-heads',path],{encoding:'utf8'}).trim().split('\n')
+      assert.equal(exact.length,1)
+      assert.match(exact[0],n===3?/^[a-f0-9]{40} refs\/heads\/issue\//:/^[a-f0-9]{40} refs\/heads\/release\//)
+      assert.ok((await p.locator('.reproduce pre').textContent()).includes(exact[0].slice(0,40)))
+      await p.locator('details.reproduce summary').click()
+    }
     if(n===3)await shot(p,'checks')
     await form.locator('[value="approve"]').click()
     await p.locator('dialog').waitFor({state:'hidden'})
@@ -80,11 +101,27 @@ async function check(engine){
     await lead.locator('.welcome-panel').waitFor()
     await shot(lead,'start')
     await narrow(lead,'start')
+    writeFileSync(join(root,'implementation-board.json'),JSON.stringify(await syntheticBoard().preview()),{mode:0o600})
+    await nav(lead,'account')
+    await doIt(lead,'board')
+    await lead.locator('.board-group details').first().waitFor()
+    assert.equal(await lead.locator('.board-group details').count(),48)
+    await lead.locator('[name=board-search]').fill('M0.1 ·')
+    assert.equal(await lead.locator('.board-group details:visible').count(),1)
+    await lead.locator('dialog summary').first().click()
+    await narrow(lead,'board')
+    await lead.locator('[name=board-search]').fill('')
+    await lead.locator('[name=board-filter]').selectOption('Access needed')
+    await shot(lead,'board')
+    assert.equal(await lead.locator('.board-group details:visible').count(),3)
+    await doIt(lead,'close')
+    await nav(lead,'flow')
     await doIt(lead,'new')
     for(const k of ['name','idea','user','goal','must','limits','example']){
       await lead.locator('dialog [name='+k+']').fill(Array.isArray(sample[k])?sample[k].join('\n'):sample[k])
     }
     await lead.locator('[name=stack]').selectOption(engine===chromium?'javascript':'python')
+    await lead.locator('[name=profile]').selectOption('records')
     await submit(lead,'new')
     await lead.locator('.pipeline').waitFor()
     const pid=r.store.get('SELECT id FROM projects').id
@@ -131,6 +168,7 @@ async function check(engine){
     await nav(partner,'flow')
     await sign(partner,1)
     await waitUntil(()=>get().phase==='design-review')
+    assert.equal(get().approvals[0].disposition.exceptions[0].id,'1.2.17')
     await sign(partner,2)
     await waitUntil(()=>get().tasks[0]?.status==='engineering')
     assert.equal(get().tasks[0].history.length,1)
@@ -154,9 +192,76 @@ async function check(engine){
     await lead.locator('#file-select').waitFor()
     await shot(lead,'code')
     await narrow(lead,'code')
+    await doIt(lead,'open-list')
+    const list=lead.locator('#records')
+    const fill=list.locator('[data-field]')
+    await fill.waitFor()
+    await fill.fill('   Book section  ')
+    await list.locator('[name=note]').fill('<span>Fixture membership only</span>')
+    await list.locator('[name=priority]').selectOption('high')
+    await list.locator('[name=due]').fill('2028-03-20')
+    await list.locator('[type=submit]').click()
+    await list.locator('.tr-item').waitFor()
+    assert.equal(await list.locator('.tr-copy strong').textContent(),'book section')
+    assert.equal(await list.locator('.tr-copy span').count(),0)
+    assert.doesNotMatch(JSON.stringify(get()),/Fixture membership only/)
+    await shot(lead,'list')
+    await narrow(lead,'list')
+    await doIt(partner,'refresh')
+    await nav(partner,'code')
+    await doIt(partner,'open-list')
+    const shared=partner.locator('#records')
+    await shared.locator('.tr-item [data-action=toggle]').click()
+    await shared.locator('.is-done').waitFor()
+    await list.locator('[data-action=archive]').click()
+    await list.locator('.tr-alert').waitFor()
+    assert.match(await list.locator('.tr-alert').textContent(),/Another person/)
+    await list.locator('[data-action=load]').click()
+    await list.locator('.is-done').waitFor()
+    await list.locator('[data-action=edit]').click()
+    await fill.fill('Renamed BOOKS')
+    await list.locator('[type=submit]').click()
+    await list.getByText('renamed books',{exact:true}).waitFor()
+    await list.locator('[data-action=archive]').click()
+    await list.locator('.tr-empty').waitFor()
+    await list.locator('[aria-label="Show items"]').selectOption('archived')
+    await list.locator('[data-action=restore]').click()
+    await list.locator('.tr-empty').waitFor()
+    await list.locator('[aria-label="Show items"]').selectOption('done')
+    await list.getByText('renamed books',{exact:true}).waitFor()
+    await doIt(partner,'close')
+    await doIt(lead,'close')
     const download=lead.waitForEvent('download')
     await doIt(lead,'bundle')
-    assert.equal(await (await download).failure(),null)
+    const bundle=await download
+    assert.equal(await bundle.failure(),null)
+    const path=join(root,'checkout')
+    await bundle.saveAs(join(root,'project.bundle'))
+    execFileSync('git',['-c','core.hooksPath=/dev/null','clone','-q',join(root,'project.bundle'),path])
+    const child=spawn(process.execPath,['start.mjs'],{cwd:path,env:{PATH:process.env.PATH,PORT:'0',TEAMROOM_APP_HOME:join(root,'shared-data')}})
+    try{
+      const [msg]=await once(child.stdout,'data',{signal:AbortSignal.timeout(12000)})
+      const app=await page()
+      await app.goto(msg.toString().trim().split(' ')[1])
+      const saved=app.locator('#records')
+      await saved.locator('.tr-empty').waitFor()
+      assert.doesNotMatch(await saved.textContent(),/renamed books|membership only/)
+      await saved.locator('[data-field]').fill('  Kitchen  ')
+      await saved.locator('[name=note]').fill('Keep items together')
+      await saved.locator('[type=submit]').click()
+      await saved.getByText('kitchen',{exact:true}).waitFor()
+      await app.reload()
+      await saved.getByText('kitchen',{exact:true}).waitFor()
+      await shot(app,'standalone')
+      await narrow(app,'standalone')
+      await saved.locator('input[type=search]').fill('missing')
+      await saved.locator('.tr-empty').waitFor()
+      const receipt=app.waitForEvent('download')
+      await saved.locator('[data-action=export]').click()
+      assert.equal(await (await receipt).failure(),null)
+    }finally{
+      if(child.exitCode===null){const exit=once(child,'exit');child.kill();await exit}
+    }
     for(const tab of ['team','activity','decisions','library','account']){
       await nav(lead,tab)
       await narrow(lead,tab)
@@ -170,7 +275,7 @@ async function check(engine){
     await doIt(lead,'logout')
     await lead.locator('form[data-form=login]').waitFor()
     assert.deepEqual(errors,[])
-    console.log(engineName,'two independent browsers passed invitation, decisions, five gated approvals, review and repair, preview, bundle and mobile checks.')
+    console.log(engineName,'two independent browsers passed invitation, decisions, five gated approvals, review and repair, preview, shared list conflicts, bundle and mobile checks.')
   }catch(e){
     for(const [i,p] of users.entries()){
       await shot(p,'failure-'+i).catch(()=>{})

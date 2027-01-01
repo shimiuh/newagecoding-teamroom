@@ -57,6 +57,8 @@ test('membership gates every record, command and export. Revocation applies imme
   const state=(await send('state',{id:shared},operator.token))
   assert.equal(state.projects.length,1)
   assert.doesNotMatch(JSON.stringify(state),/private fixture/)
+  assert.equal((await send('board',{},operator.token)).status,403)
+  assert.equal((await send('board',{},lead.token)).board,null)
   assert.equal((await send('halt',{on:true},operator.token)).status,403)
   assert.equal(store.stopped(),false)
   for(const path of ['state','files','bundle','preview','invite','remove','command','assign','grant','sync','bind']){

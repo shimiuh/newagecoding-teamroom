@@ -1,5 +1,5 @@
-import {esc,icon,avatar,date,badge,btn,tag,area,pick,check,feedback,form,entry,intakeForm,pilotSample,stackOptions,usageLink,short,human} from './forms.js'
-import {page,approval,intakeDetails,proof,userLabel} from './panels.js'
+import {esc,icon,avatar,date,badge,btn,tag,area,pick,check,feedback,form,entry,intakeForm,pilotSample,stackOptions,profileOptions,usageLink,short,human} from './forms.js'
+import {page,approval,intakeDetails,proof,userLabel,boardPanel} from './panels.js'
 
 const $=query=>document.querySelector(query)
 const root=$('#room'),dialog=$('dialog')
@@ -38,7 +38,7 @@ async function call(name,body={},anonymous=false){
   let r
   try{r=await fetch('/api/'+name,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store'})}
   catch{throw Error('Cannot reach the local service. Open Start Workspace.command and try again.')}
-  if(name==='bundle'&&r.ok)return r.blob()
+  if(['bundle','candidate'].includes(name)&&r.ok)return r.blob()
   const result=await r.json()
   if(!r.ok){
     if(r.status===401&&s.token&&!anonymous)reset()
@@ -74,11 +74,27 @@ function modal(title,html,large=false){
   dialog.innerHTML=`<header><h2 id="dialog-title">${esc(title)}</h2>${btn('close','',{ico:'close',style:'bare',title:'Close dialog'})}</header><div class="dialog-content">${html}${html.includes('role="alert"')?'':feedback}</div>`
   if(!dialog.open)dialog.showModal()
   dialog.scrollTop=0
-  const focus=dialog.querySelector('input:not([type="hidden"]):not([type="checkbox"]), textarea, select')
+  const focus=[...dialog.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]), textarea, select')].find(el=>el.getClientRects().length>0)
   if(focus)focus.focus({preventScroll:true})
   else dialog.querySelector('button')?.focus()
 }
 dialog.addEventListener('close',()=>{dialog.replaceChildren();imported=archiveData=openReview=null;grantAccounts=[]})
+dialog.addEventListener('input',event=>{
+  if(!event.target.name?.startsWith('board-'))return
+  const term=dialog.querySelector('[name="board-search"]').value.trim().toLowerCase()
+  const status=dialog.querySelector('[name="board-filter"]').value
+  let total=0
+  for(const group of dialog.querySelectorAll('.board-group')){
+    let count=0
+    for(const row of group.querySelectorAll('details')){
+      row.hidden=Boolean((status&&row.dataset.evidence!==status)||(term&&!row.textContent.toLowerCase().includes(term)))
+      if(!row.hidden)count++
+    }
+    group.hidden=count===0
+    total+=count
+  }
+  $('#board-count').textContent=total+' '+(total===1?'package':'packages')
+})
 function move(page){
   s.page=page
   if(dialog.open)dialog.close()
@@ -192,7 +208,8 @@ async function guide(id){
     const match=q&&[t.id,t.title,t.rule].join(' ').toLowerCase().includes(q)
     return `<details ${match?'open':''}><summary>${t.id} · ${esc(t.title)}</summary>
       <p>${esc(t.rule)}</p>${badge(item.mode)} ${badge(s.catalog.agents[item.agent].name)}
-      <p>Evidence · ${esc(item.evidence)}</p>${t.draft?`<h4>Draft procedure · for review</h4><div class="copy">${esc(t.draft)}</div>`:''}</details>`
+      <p>Evidence · ${esc(item.evidence)}</p><small>${esc(item.trigger)} · Check ${item.check} · ${esc(item.test||item.control)}</small>
+      <p>${esc(item.exception)}</p>${t.draft?`<h4>Draft procedure · for review</h4><div class="copy">${esc(t.draft)}</div>`:''}</details>`
   }).join('')}`,true)
 }
 function saveBlob(blob,name){
@@ -237,10 +254,19 @@ async function action(what,value){
     case 'invite':return modal('Invite a teammate',form('invite',`<p>Share the one-time code privately. The recipient can join from a separate browser profile on this Mac.</p>${pick('purpose','Responsibilities',[
       ['operator','Operator · all questions and first four reviews'],['member','Member · assign responsibilities later']
     ],p.approvals.some(a=>a.current)?'member':'operator')}<p>The lead keeps release approval. This code does not grant access to your other projects, plan archives or AI account.</p>`,'Create invitation','plus'))
+    case 'open-list':{
+      if(p?.profile!=='records'||!p.finished?.head)throw Error('A completed handoff is required.')
+      const {mountList}=await import('./list.mjs')
+      modal(p.name,'<div id="records"></div>',true)
+      return mountList($('#records'),p.tasks.map(t=>({...t,input:t.tests[0].input})),
+        op=>call('records',{id:p.id,revision:p.finished.head,op}),
+        'Shared with project members. Records stay in this workspace and are excluded from GitHub and model prompts.')
+    }
     case 'copy-review':await navigator.clipboard.writeText(value);return notify('Review line copied.')
     case 'copy':await navigator.clipboard.writeText($('#invite-code').value);return notify('Invitation copied.')
     case 'role':return modal('Agent rules',agentHelp(s.catalog.agents[value]))
     case 'guide':return guide(value)
+    case 'board':return modal('Implementation board',boardPanel((await call('board')).board),true)
     case 'glossary':return modal('Glossary',`<dl>${s.catalog.glossary.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`,true)
     case 'grant':return grant()
     case 'brief':return modal('Original request',intakeDetails(p))
@@ -293,11 +319,15 @@ async function action(what,value){
       return
     }
     case 'reuse':root.querySelector('textarea[name=input]').value=$('#output pre').textContent;return
+    case 'candidate':{
+      if(!openReview||p.rev!==openReview.rev||p.id!==openReview.id)throw Error('Review changed. Refresh the project.')
+      return saveBlob(await project('candidate',openReview),'review-candidate.bundle')
+    }
     case 'bundle':return saveBlob(await project('bundle'),'teamroom-project.bundle')
     case 'import':return modal('Import browser history',form('preview-archive',tag('source','Private browser export','','file','accept=".json" required')+'<small>Each import is private to your account. First we validate its history and show a preview.</small>','Preview file','upload'))
     case 'archive':return openArchive(Number(value))
     case 'sync':await project('sync');return refresh()
-    case 'bind':case 'issue':return modal(what==='issue'?'Start from an issue':'Link GitHub',form(what,`<p>${esc(s.github.slug)} · ${esc(s.github.visibility)}</p>${what==='issue'?tag('issue','Issue number','','number','min="1" required')+pick('stack','Language',stackOptions):''}
+    case 'bind':case 'issue':return modal(what==='issue'?'Start from an issue':'Link GitHub',form(what,`<p>${esc(s.github.slug)} · ${esc(s.github.visibility)}</p>${what==='issue'?tag('issue','Issue number','','number','min="1" required')+pick('stack','Language',stackOptions)+pick('profile','Application type',profileOptions):''}
       ${check('allowed','I authorize this repository to receive the project plan, formal decisions, code, tests and review records after activation. Private discussions stay local.')}`,'Continue','branch'))
     default: throw Error('Action unavailable.')
   }
@@ -323,7 +353,7 @@ async function save(el,button){
     }
     case 'join':await call('join',v);s.page='flow';return refresh(null)
     case 'new':case 'issue':{
-      const fresh=await call(k==='new'?'create':'issue',k==='new'?{seed:seedFrom(v),key:el.dataset.key??=crypto.randomUUID()}:{number:Number(v.issue),stack:v.stack,confirm:true})
+      const fresh=await call(k==='new'?'create':'issue',k==='new'?{seed:seedFrom(v),key:el.dataset.key??=crypto.randomUUID()}:{number:Number(v.issue),stack:v.stack,profile:v.profile,confirm:true})
       s.page='flow';return refresh(fresh.id)
     }
     case 'seed':await act({type:'seed',seed:seedFrom(v)});break
@@ -356,7 +386,7 @@ async function save(el,button){
       const type=button?.value
       if(type!=='approve'&&type!=='return')throw Error('Choose a review action.')
       if(type==='approve'&&checks.length!==r.checks.length)throw Error('Review and confirm all required checks before approving.')
-      await act({type,revision:r.revision,gate:r.gate,task:r.task,checks,note:v.note})
+      await act({type,revision:r.revision,gate:r.gate,task:r.task,checks,note:v.note,exceptions:v.exceptions||''})
       notify(type==='approve'?'Approval recorded.':'Returned to the team.')
       break
     }
