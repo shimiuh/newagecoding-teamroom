@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Application</title>
+<link rel="stylesheet" href="/main.css">
+<main>
+  <header><span>LOCAL APPLICATION</span><small id="language"></small></header>
+  <h1 id="name">Opening application…</h1>
+  <label for="module">Feature</label><select id="module"></select>
+  <p id="help"></p>
+  <form><label for="input">Input</label><textarea rows="6" id="input" spellcheck="false"></textarea>
+  <div><button type="submit">Run feature</button><button type="button" id="sample">Load example</button></div></form>
+  <section><h2>Result</h2><pre id="result" aria-live="polite">Ready for input.</pre>
+  <button type="button" id="reuse" hidden>Use as next input</button></section>
+</main>
+<script type="module" src="/main.mjs"></script>
+</html>

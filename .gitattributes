@@ -1,0 +1,10 @@
+# Preserve formatting from the original protocol snapshot, including empty seed bullets.
+protocol/ORIGINAL_DESCRIPTION.md whitespace=-blank-at-eol,-blank-at-eof
+protocol/legacy/v2.8/DOC_PROTOCOL.md whitespace=-blank-at-eol
+protocol/definitions.md whitespace=-blank-at-eof
+protocol/tools/readiness_check.py whitespace=-blank-at-eof
+# These imported source files have a final empty line in the verified archive.
+protocol/core.md whitespace=-blank-at-eof
+protocol/index.md whitespace=-blank-at-eof
+protocol/process_sdlc.md whitespace=-blank-at-eof
+protocol/phase_*/*.md whitespace=-blank-at-eof

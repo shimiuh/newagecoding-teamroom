@@ -1,0 +1,82 @@
+.count.waiting{color:white;background:var(--blue)}
+.page-chat{padding:28px clamp(18px,4vw,72px) 32px;display:flex;flex-direction:column;height:calc(100dvh - 68px);min-height:570px}
+.chat-top,.composer-top,.send,.author,.divider{display:flex;align-items:center;gap:12px}
+.chat-top{margin-bottom:21px}
+.chat-top .avatar{width:50px;height:50px}
+.chat-top h1{font-size:24px}
+.chat-top p{font-size:14px}
+.chat-work,.composer-top select,.send .chat-hint{margin-left:auto}
+.chat-work{flex:none}
+.conversation{display:flex;flex-direction:column;flex:1;min-height:0;border-radius:16px;border:1px solid #dce1ec;box-shadow:0 3px 12px #24345706;overflow:hidden}
+.thread{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 clamp(16px,2.5vw,38px) 16px;background:#fcfcff}
+.thread:focus-visible{outline:2px solid #acbaff;outline-offset:-2px}
+.hello{margin:10% auto;text-align:center;max-width:390px}
+.hello .icon{width:42px;height:42px;color:var(--blue);margin-bottom:10px}
+.hello p{margin-top:6px}
+.divider{margin:20px 0;color:#6b748b;font-size:12px;font-weight:550;letter-spacing:.025em}
+.divider::before,.divider::after{content:"";height:1px;background:var(--line);flex:1}
+.message{display:flex;gap:13px;margin:17px 0}
+.message>div{max-width:min(82%,685px);min-width:0}
+.author{gap:10px;flex-wrap:wrap;font-size:14px;margin:4px 0 10px}
+.author time{font-size:12px;color:#6f7993}
+.author .tag{background:#e9edff;color:var(--blue)}
+.self{flex-direction:row-reverse}
+.self .author{justify-content:flex-end}
+.self .tag{color:#127259;background:#dbf6ec}
+.question,.bubble{background:white;border:1px solid #dee3f0;padding:18px 20px;
+  border-radius:3px 15px 15px 15px;font-size:15px;line-height:1.55;overflow-wrap:anywhere}
+.bubble{padding:12px 16px;white-space:pre-wrap}
+.self .bubble{border-color:#dce4ff;background:#edf1ff;border-radius:15px 3px 15px 15px}
+.question h3{font-size:17px;line-height:1.4;margin-bottom:14px}
+.question small{display:block;margin-top:14px}
+.choice,.past-option{display:flex;align-items:center;gap:12px;width:100%;justify-content:space-between;
+  border:1px solid #e0e4ef;padding:12px 14px;margin-top:9px;line-height:1.5;color:#454e65;font-size:14px;font-weight:450}
+.choice b,.past-option b{display:block;font-size:13.5px;margin-bottom:3px;color:var(--ink)}
+.choice.recommendation{background:#f3f5ff;border-color:#d4dcff}
+.choice.recommendation b{color:var(--blue)}
+.choice:hover{border-color:var(--blue)}
+.choice .icon{width:16px}
+.past-option{display:block;border:none;padding:0}
+.thinking{font-size:14px;color:var(--blue)}
+.lead-choice{border-left:3px solid var(--blue);background:#f2f5ff;padding:10px 14px;margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.lead-choice b{display:block;font-size:13px;color:var(--blue);margin-bottom:3px}
+.composer{border-top:1px solid var(--line);background:white;padding:16px clamp(16px,2.5vw,38px) 22px}
+.composer-top{justify-content:space-between;flex-wrap:wrap;gap:7px}
+.composer-top label{font-weight:600;font-size:14px;margin:0}
+.composer-top select{width:auto;max-width:53%;padding:5px 9px;font-size:13px;color:var(--sub);border-radius:7px}
+.composer textarea{display:block;margin:10px 0;resize:none;min-height:70px;line-height:1.4}
+.chat-hint{color:var(--muted);font-size:13px;flex:1}
+.send{gap:9px}
+.send button{min-height:39px;padding:9px 14px}
+@media(max-width:960px){
+  .chat-hint{display:none}
+  .send{justify-content:flex-end}
+  .message>div{max-width:90%}
+}
+@media(max-width:640px){
+  .page-chat{height:calc(100dvh - 60px);padding:0;min-height:490px}
+  .chat-top{padding:14px 13px;margin:0;gap:9px}
+  .chat-top h1{font-size:18px}
+  .chat-top .avatar{width:36px;height:36px}
+  .chat-top p{font-size:12px}
+  .chat-work button{padding:7px 9px;font-size:12px;min-height:34px}
+  .chat-work button svg{display:none}
+  .conversation{border-radius:0;border-left:0;border-right:0;border-bottom:0}
+  .thread{padding:0 13px 8px}
+  .divider{margin:12px 0}
+  .message .avatar{display:none}
+  .message>div{max-width:100%}
+  .message,.author{margin:9px 0}
+  .author{gap:7px;font-size:13px}
+  .author .tag{font-size:11px}
+  .question,.bubble{padding:12px;font-size:14px}
+  .question h3{font-size:15px;margin-bottom:10px}
+  .choice{font-size:13px;padding:9px;gap:5px}
+  .choice .icon{display:none}
+  .question small{margin-top:10px}
+  .composer{padding:10px 13px 14px}
+  .composer textarea{min-height:55px;margin:7px 0;padding:7px 9px}
+  .composer-top select{max-width:56%;font-size:12px}
+  .send button{font-size:13px;flex:auto;padding:8px 10px}
+  .send button svg{display:none}
+}

@@ -1,0 +1,61 @@
+name: Teamroom verification
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - 'feature/**'
+      - 'fix/**'
+      - 'teamroom/**'
+      - 'candidate/**'
+  pull_request:
+    branches: [main, develop]
+permissions:
+  contents: read
+concurrency:
+  group: verification-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TEAMROOM_RUNTIME_IMAGE: node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+  TEAMROOM_PYTHON_IMAGE: python@sha256:4d84f2ac464feeb211ba2fdc3e8766446938404b01ab71b16171404119d20b85
+  CI: 'true'
+
+jobs:
+  checks:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [quality, execution, browsers]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit
+      - name: Validate source, workflow types and dependencies
+        if: matrix.suite == 'quality'
+        run: |
+          npm run lint
+          npm run typecheck
+          npm audit --omit=dev --audit-level=high
+      - name: Pull immutable isolated runtimes
+        if: matrix.suite != 'quality'
+        run: |
+          docker pull "$TEAMROOM_RUNTIME_IMAGE"
+          docker pull "$TEAMROOM_PYTHON_IMAGE"
+      - name: Verify coordinator and disposable workspaces
+        if: matrix.suite == 'execution'
+        run: npm test
+      - name: Install browser runtimes
+        if: matrix.suite == 'browsers'
+        run: node node_modules/playwright-core/cli.js install --with-deps chromium webkit
+      - name: Confirm both user journeys
+        if: matrix.suite == 'browsers'
+        run: npm run test:browser

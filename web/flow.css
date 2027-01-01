@@ -1,0 +1,44 @@
+.flow-title,.next-step,.rule-actions{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.flow-title p{margin-top:5px}
+.flow-title button,.next-step button{flex:none}
+.next-step{margin:24px 0 14px;background:#f1f4ff;border:1px solid #dbe0fd;border-radius:14px;padding:20px 22px}
+.next-step p{margin-top:4px;font-size:14px;color:#46517d}
+.flow-policy{font-size:14px;color:var(--sub);margin:14px 0 22px}
+.rule-actions{justify-content:flex-start;flex-wrap:wrap;margin-top:15px}
+.flow-title .rule-actions{margin-top:0;gap:8px}
+.stage{border:1px solid var(--line);border-radius:13px;margin:11px 0;padding:0}
+.stage.current{border-color:#abb9fc;box-shadow:0 4px 12px #343f810b}
+.stage summary{list-style:none;display:flex;align-items:center;gap:15px;padding:16px 21px;border-radius:13px}
+.stage summary::-webkit-details-marker{display:none}
+.stage summary:hover{background:#f7f8fc}
+.stage summary .stack{gap:3px}
+.stage summary .stack b{font-weight:650;font-size:16px}
+.stage[open] summary>.icon{transform:rotate(180deg)}
+.step-no,.step-state{color:#555f75;background:#f0f2f7;font-size:12px;font-weight:600}
+.step-no{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%}
+.step-no svg{width:15px;stroke-width:2.5}
+.step-state{margin-left:auto;padding:4px 9px;border-radius:6px;white-space:nowrap}
+.current .step-state,.current .step-no{background:var(--tint);color:#2e47ce}
+.past .step-state,.past .step-no{background:#e2f7ef;color:#126749}
+.stage-rules{margin:0 22px;border-top:1px solid var(--line);padding:3px 0 18px}
+.stage-rules p,.role-rules ul{font-size:14px;color:var(--sub);margin:9px 0}
+.role-rules p:first-child{background:#f6f7fa;border-radius:9px;padding:12px 14px;color:#394055}
+.role-rules h3{margin-top:15px}
+.role-rules ul{padding-left:20px}
+.role-rules li{line-height:1.5;margin:6px 0;overflow-wrap:anywhere}
+.role-rules li::marker{color:var(--blue)}
+.gate{min-width:0;border:1px solid var(--line);border-radius:12px;padding:6px 14px 10px;margin:18px 0}
+.gate legend{font-size:15px;font-weight:650;padding:0 6px}
+.gate label{display:flex;align-items:flex-start;gap:10px;margin:0;padding:7px 0;font-weight:450;cursor:pointer}
+.gate input{width:17px;height:17px;margin:2px 0 0;accent-color:var(--blue);flex:none}
+dialog dt{font-weight:650;margin-top:16px}
+dialog dd{margin:4px 0 0;overflow-wrap:anywhere;font-size:14px;color:var(--sub)}
+@media(max-width:640px){
+  .next-step,.flow-title{align-items:start;flex-wrap:wrap;gap:10px}
+  .next-step{padding:15px}
+  .stage summary{padding:13px;gap:8px;display:grid;grid-template-columns:auto 1fr auto}
+  .stage summary .step-no{display:none}
+  .stage summary .stack b{font-size:14px}
+  .stage .step-state{grid-area:2/2;margin:0;justify-self:start}
+  .stage-rules{margin:0 14px}
+}

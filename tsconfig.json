@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "target": "ES2023",
+    "module": "NodeNext",
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "web/forms.js",
+    "web/workflow.js",
+    "web/plan-model.js",
+    "web/views.js",
+    "web/panels.js",
+    "web/store.js",
+    "lib/errors.mjs"
+  ]
+}
