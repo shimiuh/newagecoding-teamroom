@@ -268,6 +268,14 @@ async function action(what,value){
     case 'copy':await navigator.clipboard.writeText($('#invite-code').value);return notify('Invitation copied.')
     case 'role':return modal('Agent rules',agentHelp(s.catalog.agents[value]))
     case 'guide':return guide(value)
+    case 'readiness':{
+      modal('Checking workspace','<p role="status">Running isolated examples and reading local settings. No AI request is sent.</p>')
+      const report=await call('readiness')
+      if(!dialog.open)return
+      return modal('Workspace check',`<p>${report.allRuntimes?'All three language checks passed.':'Review blocked checks before using that runtime.'} ${report.ai?'Confirm a grant on each project.':'Choose an AI connection to run agents.'}</p>
+        ${report.rows.map(r=>`<div class="docrow"><strong>${esc(r.name)}</strong>${badge(r.status,['Blocked','Check setup'].includes(r.status)?'red':['Passed','Available','Verified'].includes(r.status)?'green':'')}</div><p>${esc(r.detail)}</p>`).join('')}
+        <small>These checks verify the current setup. They cannot grant pilot or release approval.</small>`,true)
+    }
     case 'board':return modal('Implementation board',boardPanel((await call('board')).board),true)
     case 'glossary':return modal('Glossary',`<dl>${s.catalog.glossary.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`,true)
     case 'grant':return grant()

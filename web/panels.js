@@ -159,6 +159,14 @@ function flow(s){
     ${nav('decisions','Decision chat','chat','quiet')}</section></div></div>`
 }
 
+export function designExamples(t){
+  const rows=(name,values)=>values.map((item,i)=>`<div class="design-example">
+    <strong>${name} ${i+1}</strong><small>Input</small><pre>${esc(JSON.stringify(item.input,null,2))}</pre>
+    <small>Expected result</small><pre>${esc(JSON.stringify(item.expected,null,2))}</pre></div>`).join('')
+  return `<section class="design-samples"><h3>${esc(t.id)} · ${esc(t.title)}</h3>
+    <p>${esc(t.contract)}</p><p>${t.acceptance.map(n=>badge('R'+n,'blue')).join(' ')} ${t.depends.length?'After '+esc(t.depends.join(', ')):''}</p>
+    <div class="example-grid">${rows('Unit',t.tests)}${rows('Independent QA',t.qa)}</div></section>`
+}
 export function proof(t){
   if(!t)return ''
   return `<h3>${esc(t.id)} · ${esc(t.title)}</h3><p>${esc(t.contract)}</p>
@@ -336,7 +344,7 @@ function account(s){
     <div class="buttons">${btn('plan','Continue with ChatGPT')}${usageLink}</div>
     <small>Plan access and project grants are separate. Provider tokens stay in memory until disconnect or server restart. To use local Ollama, choose Add connection in Team & access.</small></section>
     ${a.admin?`<section class="panel">${heading('Workspace controls',badge(s.stopped?'Stopped':'Running',s.stopped?'red':'green'))}
-    ${btn('board','Implementation board',{ico:'queue'})}
+    <div class="buttons">${btn('readiness','Check setup',{ico:'check'})}${btn('board','Implementation board',{ico:'queue'})}</div>
     <p>Halting stops active jobs and blocks the entire queue. You can still sign in and inspect saved work.</p>
     ${btn('halt',s.stopped?'Restart workers':'Stop all workers',{style:s.stopped?'primary':'danger',ico:s.stopped?'play':'hand'})}</section>`:''}</div>
     <div class="column"><section class="panel">${heading('Private archives',btn('import','Import',{ico:'upload'}))}
@@ -388,7 +396,9 @@ export function approval(s,index,file){
   const verify=t?(p.stack==='python'?'python3 -I -B -S verify.py ':'node verify.mjs ')+t.source+' '+(r.gate==='qa'?t.testFile.replace('tests/','acceptance/'):t.testFile):''
   const body=`<div class="eyeline">${badge('Review '+r.phase+' of 5','blue')}${branch(r.revision)} ${badge(userLabel(members,r.owner))}</div>
     ${doc?`<div class="copy document">${esc(doc.body)}</div>`:''}
-    ${r.gate==='design'?p.tasks.map(x=>`<details><summary>${x.id} · ${esc(x.title)}</summary>${proof(x)}</details>`).join(''):''}
+    ${r.gate==='design'?`<h3>Check the proposed results</h3>
+      <p>Compare the exact inputs and outputs with the brief, including spaces, punctuation and empty values. Return any incorrect examples before coding.</p>
+      ${p.tasks.map(designExamples).join('')}`:''}
     ${t?proof(t):''}
     ${file?`<details open><summary>Candidate diff</summary>${diff(file.diff)}</details>`:''}
     ${candidateBranch&&r.ready&&(mine||isLead(s))?`<details class="reproduce">

@@ -8,6 +8,17 @@ import { activityTotals } from '../../lib/activity.mjs'
 
 const edge={input:'  LaMp   STanD  ',expected:'lamp   stand'}
 const answer='Handle one string. Trim both ends, lowercase the text, preserve internal spaces and return an empty string for a blank label.'
+export function contractFinding(tasks){
+  if(tasks.length!==1)return 'This exercise has one string transformation. Propose one function with all three requirements.'
+  for(const {input,expected} of [...tasks[0].tests,...tasks[0].qa]){
+    if(typeof input!=='string')return 'Use only string examples for a single shelf label.'
+    const required=input.trim().toLowerCase()
+    if(expected!==required)return 'Recheck the example. Input '+JSON.stringify(input)+' should give '+JSON.stringify(required)+
+      '. Keep punctuation and internal spaces. Use simple words and spaces for the two separate examples.'
+  }
+  return null
+}
+const stage=p=>p.phase==='build'?p.tasks[0]?.status:p.phase
 const insertFault=(stack,source)=>{
   if(stack==='python')return source.replace(/\n( +)(?=\S)/,(_,indent)=>'\n'+indent+'if value == '+JSON.stringify(edge.input)+': return "fault-injection"\n'+indent)
   return source.replace('{','{\n  if (value === '+JSON.stringify(edge.input)+') return "fault-injection"\n')
@@ -77,8 +88,15 @@ export async function trial(t,{stack,provider,model,log=()=>{}}){
       }
       throw Error('Synchronization stopped. '+view.message)
     }
-    if(p.tasks.length>1)throw Error('The single-feature trial requires one implementation issue.')
     const check=availableReviews(p).find(r=>r.ready)
+    if(check?.gate==='design'){
+      const finding=contractFinding(p.tasks)
+      if(finding){
+        b.edit({...check,type:'return',note:finding},b.partner)
+        record('Test operator returned inconsistent design examples for correction')
+        continue
+      }
+    }
     if(check?.gate==='engineering'&&!reviewed){
       const pr=b.link.view(p).tasks[check.task].pr
       b.g.sign(pr,b.g.config.reviewers.helper,'Explain the handling of internal spaces in a short source comment. Keep the same contract.',{state:'CHANGES_REQUESTED'})
@@ -89,14 +107,14 @@ export async function trial(t,{stack,provider,model,log=()=>{}}){
       continue
     }
     if(await b.review())continue
-    const before=p.tasks[0]?.status||p.phase
+    const before=stage(p)
     if(!await b.runner.one()){
       assert.ok(b.ledger.jobs(b.id).some(j=>j.status==='queued'),'No valid successor for '+before)
       b.tick(10000)
       continue
     }
     const current=b.current()
-    record(before+' → '+(current.tasks[0]?.status||current.phase))
+    record(before+' → '+stage(current))
     if(!interrupted&&current.tasks[0]?.status==='code'){
       await b.restart()
       assert.equal(b.current().rev,current.rev)
@@ -116,7 +134,8 @@ export async function trial(t,{stack,provider,model,log=()=>{}}){
   assert.ok(Object.values(task.evidence).every(e=>e.passed&&e.sha===task.head))
   assert.equal(new Set(Object.values(task.evidence).map(e=>e.environment.id)).size,4)
   assert.equal(b.g.pulls.filter(pr=>pr.title.startsWith('T1')).length,1)
-  assert.equal(b.g.pulls.length,5)
+  assert.equal(b.g.pulls.filter(pr=>pr.merged).length,5)
+  assert.ok(b.g.pulls.every(pr=>pr.state==='closed'))
   assert.equal(b.g.issues.length,2)
   assert.doesNotMatch(JSON.stringify(b.g.calls),/PRIVATE_SENTINEL|Invalidated initial attempt/)
   const repo=new Repository(b.dir,p.run)

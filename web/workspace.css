@@ -298,3 +298,8 @@ body:has(dialog[open]){overflow:hidden}
 .private-plan #plan-feedback{color:var(--green)}
 .private-plan form{margin:14px 0}
 .private-plan select{max-width:100%}
+.design-samples{padding:16px 0;border-top:1px solid var(--line)}
+.example-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px}
+.design-example{border:1px solid var(--line);padding:12px;border-radius:12px;min-width:0}
+.design-example small{display:block;margin:8px 0 4px}
+.design-example pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}

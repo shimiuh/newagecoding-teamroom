@@ -70,6 +70,12 @@ async function check(engine){
     assert.equal(await boxes.count(),4)
     for(const box of await boxes.all())await box.check()
     assert.match(await p.locator('dialog').textContent(),new RegExp('Review '+n+' of 5'))
+    if(n===2){
+      const examples=p.locator('dialog .design-example')
+      assert.ok(await examples.count()>=2)
+      assert.match(await examples.first().textContent(),/Expected result/)
+      await shot(p,'design-review')
+    }
     if(n===3||n===5){
       await form.locator('xpath=..').locator('details.reproduce summary').click()
       const event=p.waitForEvent('download')
@@ -125,6 +131,11 @@ async function check(engine){
     assert.equal(await lead.locator('[name=plan-task]').inputValue(),'B2-1')
     assert.equal(await lead.locator('[data-form="mark-plan"] [name=note]').inputValue(),'Missing the test receipt.')
     assert.match(await lead.locator('#plan-detail').textContent(),/Unverified/)
+    await doIt(lead,'close')
+    await doIt(lead,'readiness')
+    await lead.getByText('Workspace check',{exact:true}).waitFor()
+    assert.match(await lead.locator('dialog').textContent(),/All three language checks passed/)
+    await shot(lead,'readiness')
     await doIt(lead,'close')
     await doIt(lead,'board')
     await lead.locator('.board-group details').first().waitFor()

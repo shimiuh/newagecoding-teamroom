@@ -1,5 +1,6 @@
 // Offline editorial tool. Only the immutable outlines are sent to the local model.
 // New material always remains a review draft, never an approved policy.
+import { guideText } from '../lib/handbook.mjs'
 import { topics, guides } from '../lib/topics.mjs'
 import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, renameSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -63,16 +64,23 @@ async function draft(t,idx){
   throw Error('Insufficient depth for '+t.id+' '+words(best))
 }
 function build(){
-  mkdirSync('manual/protocol/tools',{recursive:true})
-  for(const name of ['index.md','definitions.md','readiness.md','tools/readiness_check.py']){
-    copyFileSync('protocol/'+name,'manual/protocol/'+name)
+  const missing=topics.filter(t=>!existsSync(file(t)))
+  if(missing.length)throw Error('Complete these draft topics before assembling the edition. '+missing.map(t=>t.id).join(', '))
+  if(guides.some(g=>existsSync('manual/'+g.path))&&!process.argv.includes('--replace')){
+    throw Error('An edition is already present. Review local changes before explicitly using --replace.')
+  }
+  const support=['DOC_PROTOCOL.md','protocol/index.md','protocol/definitions.md','protocol/readiness.md',
+    'protocol/core.md','protocol/_driver.md','protocol/ORIGINAL_DESCRIPTION.md','protocol/process_sdlc.md',
+    'protocol/tools/readiness_check.py']
+  for(const name of support){
+    mkdirSync(dirname('manual/'+name),{recursive:true})
+    copyFileSync(name,'manual/'+name)
   }
   for(const g of guides){
-    if(!g.points.every(t=>existsSync(file(t))))continue
     const path='manual/'+g.path
     mkdirSync(dirname(path),{recursive:true})
-    const sections=g.points.map((t,i)=>'## '+(i+1)+') '+t.title+'\n\n'+readFileSync(file(t),'utf8').trim())
-    writeFileSync(path,'# Phase '+g.id+' — '+g.name+'\n\nTeamroom working edition · Draft for independent review\n\n'+sections.join('\n\n')+'\n')
+    const body=guideText(g,t=>readFileSync(file(t),'utf8').replace(/ +/g,' ').replace(/ +$/gm,''))
+    writeFileSync(path,body)
   }
 }
 if(process.argv.includes('--build')) build()
@@ -96,5 +104,5 @@ else{
       await wait(2000)
     }
   }
-  build()
+  if(!errors&&!topics.some(t=>!existsSync(file(t))))build()
 }
