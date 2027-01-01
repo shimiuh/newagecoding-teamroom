@@ -29,7 +29,8 @@ for(const stack of ['javascript','typescript','python'])test(stack+' exports a c
     const output=execFileSync(python?'python3':process.execPath,[...command,task.source,file],{cwd:target,encoding:'utf8'})
     assert.match(output,/checks passed/)
   }
-  const child=spawn(process.execPath,['start.mjs'],{cwd:target,env:{PATH:process.env.PATH,PORT:'0'}})
+  const child=spawn(process.execPath,['start.mjs'],{cwd:target,env:{PATH:process.env.PATH,PORT:'0',
+      TEAMROOM_RUNTIME_IMAGE:process.env.TEAMROOM_RUNTIME_IMAGE,TEAMROOM_PYTHON_IMAGE:process.env.TEAMROOM_PYTHON_IMAGE}})
   try{
     const [data]=await once(child.stdout,'data',{signal:AbortSignal.timeout(8000)})
     const address=data.toString().trim().split(' ')[1]
@@ -40,6 +41,14 @@ for(const stack of ['javascript','typescript','python'])test(stack+' exports a c
     const run=async token=>fetch(address+'/run',{method:'POST',headers:{Origin:address,'X-Application':token,'Content-Type':'application/json'},body})
     assert.equal((await run('other')).status,403)
     assert.deepEqual(await (await run(session.nonce)).json(),{output:'hello'})
+    // An edited candidate receives its input and its own source. The rest of
+    // the delivered application is outside the worker's read boundary.
+    writeFileSync(join(target,task.source),python?
+      "def solve(value):\n    return open('application.json').read()":
+      "import {readFileSync} from 'node:fs'\nexport function solve(value){return readFileSync('application.json','utf8')}")
+    const denied=await run(session.nonce)
+    assert.equal(denied.status,422)
+    assert.ok(!(await denied.text()).includes('Shelf labels'))
   }finally{
     if(child.exitCode===null){const exit=once(child,'exit');child.kill();await exit}
   }

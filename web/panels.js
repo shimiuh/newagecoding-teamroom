@@ -70,7 +70,7 @@ function nextAction(s){
   let title='',detail=next,button='',tone='blue'
   const current=jobs.find(j=>j.status==='running')||jobs.find(j=>j.status==='queued')
   const q=p.questions.find(q=>q.status==='open')
-  const review=reviews[0]
+  const review=reviews.find(r=>r.ready)
   const blockedTask=p.tasks.find(t=>t.stop)
   if(s.stopped){
     title='Workspace stopped';detail='No new workers can start. An administrator can restart the queue.'
@@ -114,7 +114,7 @@ function nextAction(s){
   }else if(review){
     title=s.catalog.gates[review.gate].name+' review'
     detail='Assigned to '+userLabel(s.current.members,review.owner)+' · Revision '+short(review.revision)+(p.repository?' · GitHub approval required':'')
-    button=btn('review','View work',{style:'primary',ico:'arrow',value:'0'})
+    button=btn('review','View work',{style:'primary',ico:'arrow',value:reviews.indexOf(review)})
   }else if(current){
     title=who(s,current.agent)+(current.status==='running'?' is working':' is next')
     detail=current.error||human(current.kind)+(current.task?' for '+current.task:'')+' · Attempt '+Math.max(1,current.attempts)
@@ -132,7 +132,8 @@ function tasks(s){
   ${p.tasks.length?p.tasks.map(t=>{
     const index=reviews.findIndex(r=>r.task===t.id)
     const record=remote?.tasks?.[t.id]
-    return `<div class="task"><div><strong><code>${t.id}</code> ${esc(t.title)}</strong><small>${t.depends.length?'After '+esc(t.depends.join(', '))+' · ':''}Requirements ${t.acceptance.map(n=>'R'+n).join(', ')} ${branch(t.head)} ${gitLink(record?.issue,'Issue')} ${gitLink(record?.url,'PR')}</small></div>${status(t.stop?'blocked':t.status)}
+    return `<div class="task"><div><strong><code>${t.id}</code> ${esc(t.title)}</strong><small>${t.depends.length?'After '+esc(t.depends.join(', '))+' · ':''}Requirements ${t.acceptance.map(n=>'R'+n).join(', ')} ${branch(t.head)} ${gitLink(record?.issue,'Issue')} ${gitLink(record?.url,'PR')}</small></div>${status(t.paused?'paused':t.stop?'blocked':t.status)}
+    ${isLead(s)&&p.phase==='build'&&t.status!=='done'?btn(t.paused?'resume-task':'pause-task',t.paused?'Resume item':'Pause item',{value:t.id,style:'quiet'}):''}
     ${index>=0?btn('review','Review',{value:index}):btn('task','Details',{value:t.id,style:'quiet'})}</div>`
   }).join(''):none('No tasks yet','Theo’s design will include the work items and their dependencies.')}</section>`
 }
@@ -183,7 +184,7 @@ function decisions(s){
     ${owner?form('decide',`<input type="hidden" name="id" value="${q.id}">`+area('note','Decision and reason · part of the shared project record','','required rows="3" maxlength="2000"'),'Record decision','check'):''}
     ${q.actor===s.account.id?btn('withdraw','Withdraw request',{style:'quiet',value:q.id}):''}</section>`).join('')}
     <section class="panel">${heading('Conversation',badge('Project members','green'))}
-    ${form('chat',pick('type','Message type',[['message','Private discussion'],['advice','Ask an agent for advice'],['ask','Request a decision']])+
+    ${form('chat',pick('type','Message type',p.phase==='confirm-handoff'||p.phase==='done'?[['message','Private discussion']]:[['message','Private discussion'],['advice','Ask an agent for advice'],['ask','Request a decision']])+
       `<div class="pair">${pick('task','Affected work',[['','Whole project'],...taskList(p).filter(([k])=>p.tasks.find(t=>t.id===k).status!=='done')])}
       ${pick('agent','Agent for advice',s.catalog.order.map(k=>[k,s.catalog.agents[k].name]),'maya','disabled')}</div>`+
       area('note','Message','','required rows="3" maxlength="2000" placeholder="What needs to be decided?"')+
@@ -253,8 +254,15 @@ export function syncPanel(s){
   ${isLead(s)&&remote?.enabled?btn('sync',p.repository.reconcile?'Confirm restored state and reconcile':'Reconcile now',{ico:'refresh'}):''}`:`<p>Branches, tests and commits stay on this computer. Connecting a project shares its project record with the configured repository.</p>
     ${s.github&&s.account.admin&&isLead(s)&&!p.active&&p.phase==='intake'?btn('bind','Link repository',{ico:'branch'}):'<small>Use an authorized GitHub App installation to enable synchronization.</small>'}`}</section>`
 }
+function duration(ms){
+  if(ms==null)return 'Unavailable'
+  const seconds=Math.max(0,Math.ceil(ms/1000))
+  if(seconds<60)return seconds+' s'
+  if(seconds<3600)return Math.floor(seconds/60)+' m '+seconds%60+' s'
+  return Math.floor(seconds/3600)+' h '+Math.floor(seconds/60)%60+' m'
+}
 function operations(s){
-  const {p,jobs,jobsByStatus,history,grants}=s.current
+  const {p,jobs,jobsByStatus,grants,stats}=s.current
   const total=key=>jobsByStatus.reduce((a,b)=>a+(b[key]||0),0)
   const count=k=>jobsByStatus.find(j=>j.status===k)?.amount||0
   const passed=count('complete'),returned=count('returned'),blocked=count('blocked')
@@ -265,10 +273,16 @@ function operations(s){
     ${metric('Tokens reported',p.usage.tokens.toLocaleString(),p.usage.unreported+' unreported calls')}
     ${metric('Worker time',Math.ceil(p.usage.ms/1000)+' s','Limit '+p.budget.seconds+' s')}
     ${metric('Completed jobs',passed+' / '+(passed+returned+blocked),returned+' returned · '+blocked+' blocked')}</section>
+  <section class="panel metrics">
+    ${metric('Elapsed',duration(stats.elapsedMs),duration(stats.heldMs)+' with a pause, blocker or question')}
+    ${metric('Oldest queued job',stats.ageMs==null?'Empty':duration(stats.ageMs),total('attempts')+' attempts')}
+    ${metric('Job pass rate',stats.passRate==null?'Pending':stats.passRate+'%',stats.repairs+' repair jobs')}
+    ${metric('Actions runtime',duration(stats.actionsMs),stats.actionsJobs+' verified jobs with durations')}
+  </section>
   <div class="columns"><div class="column"><section class="panel">${heading('Job history',badge(total('attempts')+' attempts'))}
     <p>${grant?.type==='personal'?'Using ChatGPT plan · '+usageLink:'Local processing'} · Spend unavailable. No metered fallback.</p>
     ${jobs.length?jobs.map(j=>`<details><summary>${status(j.status)} ${esc(j.task)} ${esc(human(j.kind))} · ${esc(who(s,j.agent))}</summary>
-      <p>Queued ${date(j.created)} · ${j.attempts} attempts · ${Math.max(0,Math.round(((j.started||Date.now())-j.created)/1000))} s in queue</p>
+      <p>Queued ${date(j.created)} · ${j.attempts} attempts · ${Math.max(0,Math.round(((j.started||j.finished||Date.now())-j.created)/1000))} s in queue</p>
       ${j.error?`<p class="problem">${esc(j.error)}</p>`:''}
       <pre>${esc(JSON.stringify(j.driver,null,2))}</pre></details>`).join(''):none('Waiting for work')}
     </section>${syncPanel(s)}</div>

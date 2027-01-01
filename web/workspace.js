@@ -1,4 +1,5 @@
 import {esc,icon,avatar,date,badge,btn,tag,area,pick,check,feedback,form,entry,intakeForm,pilotSample,stackOptions,profileOptions,usageLink,short,human} from './forms.js'
+import {planView,mountPlan} from './archive.js'
 import {page,approval,intakeDetails,proof,userLabel,boardPanel} from './panels.js'
 
 const $=query=>document.querySelector(query)
@@ -184,17 +185,18 @@ async function modelList(key){
     submit.disabled=false
   }catch(e){if(box.isConnected&&$('#provider').value===key)box.textContent=e.message}
 }
-function showArchiveList(a){
-  return (a.kind==='plan'?a.snapshot.tasks.map(t=>[t.id,t.stage+' · '+t.id+' · '+t.title+' · '+t.status]):[])
-}
 async function openArchive(index){
   const ref=s.archives[index]
   const a=await call('archive',{ref})
   archiveData={ref,a}
-  const items=showArchiveList(a)
+  if(a.kind==='plan'){
+    modal(ref.name,planView(a),true)
+    archiveData.update=mountPlan(dialog,a)
+    return
+  }
   const copy=a.kind==='browser'?`<p>${esc(a.brief)}</p><p>${a.events.length} original events · ${a.approvals} archived approvals</p>`:
-    a.kind==='plan'?`<p>Read-only plan with ${items.length} tasks. Creating an intake carries its revision and prerequisites forward.</p>`:'<p>Your original marks are private. They do not change the source plan.</p>'
-  modal(ref.name,copy+(a.kind!=='marks'?form('from-archive',(items.length?pick('task','Task',items):'')+pick('stack','Language',stackOptions)+'<small>Starts a separate project with no approvals or AI grants.</small>','Create intake'):'')+
+    '<p>Your original marks are private. They do not change the source plan.</p>'
+  modal(ref.name,copy+(a.kind==='browser'?form('from-archive',pick('stack','Language',stackOptions)+'<small>Starts a separate project with no approvals or AI grants.</small>','Create intake'):'')+
     `<details><summary>Original archive</summary><pre>${esc(JSON.stringify(a,null,2))}</pre></details>`,true)
 }
 const agentHelp=a=>`<div class="person">${avatar(a.id)}<div><h3>${esc(a.name)}</h3><small>${esc(a.title)}</small></div></div>
@@ -297,6 +299,7 @@ async function action(what,value){
         `<p>Model · ${esc(g?.model)}<br>Calls · ${p.budget.calls}<br>Runtime · ${p.budget.seconds} seconds<br>Questions · ${esc(userLabel(s.current.members,p.routes.questions))}<br>Release · ${esc(userLabel(s.current.members,p.routes.release))}</p>${check('ready','I authorize this project to use the selected provider and its configured GitHub connection, if any.')}`)
     }
     case 'policy':return confirm('Review changed rules',what,'Activating the current policy restarts approved work at the brief and archives previous evidence.','Adopt rules')
+    case 'pause-task':case 'resume-task':await act({type:what,task:value});return refresh()
     case 'pause':case 'resume':await act({type:what});return refresh()
     case 'cancel':return confirm('Cancel this run?',what,'Pending results are discarded. Prior commits and history stay available.','Cancel run')
     case 'unblock':case 'reopen':
@@ -414,6 +417,12 @@ async function save(el,button){
       return
     }
     case 'import-archive':await call('import-archive',imported);s.page='account';break
+    case 'mark-plan':{
+      const {ref,a,update}=archiveData
+      const result=await call('mark-plan',{ref,version:a.version,...v})
+      if(archiveData?.a===a)update(v.task,result)
+      return
+    }
     case 'from-archive':{
       const result=await call('use-archive',{ref:{...archiveData.ref,task:v.task},stack:v.stack})
       s.page='flow';return refresh(result.id)

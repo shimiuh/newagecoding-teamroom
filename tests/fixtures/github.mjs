@@ -1,3 +1,4 @@
+import { ruleset } from '../../lib/branch-policy.mjs'
 import assert from 'node:assert/strict'
 import { GitHubAPI,githubFailure } from '../../lib/github-api.mjs'
 import { blobID } from '../../lib/github-records.mjs'
@@ -15,7 +16,8 @@ export function githubFixture(){
   const trees=new Map([[baseTree,[{path:workflow,sha:config.workflowBlob,mode:'100644',type:'blob'}]]])
   const commits=new Map([[main,{sha:main,tree:{sha:baseTree},parents:[]}]])
   const branches=new Map([['main',main],['develop',main]])
-  const state={repo,trees,commits,branches,config,calls:[],issues:[],comments:[],reviews:[],pulls:[],checks:[],lines:[],
+  const policy=()=>ruleset({checks:config.jobs}).rules
+  const state={rules:{develop:policy(),main:policy()},repo,trees,commits,branches,config,calls:[],issues:[],comments:[],reviews:[],pulls:[],checks:[],lines:[],
     relations:{},actions:'success',interrupt:null,deletedJob:false,changedBlob:false,externalMove:false}
   const url='https://github.com/'+config.slug
   const bot={type:'Bot',login:'fixture[bot]',id:11}
@@ -51,16 +53,17 @@ export function githubFixture(){
     const pr=prFor(sha)
     if(!pr)return []
     return [{id:pr.run,path:workflow,repository:repo,head_repository:repo,event:'pull_request',head_sha:sha,
-      pull_requests:[{number:pr.number,head:{sha},base:{sha:pr.base.sha}}],check_suite_id:pr.run,status:state.actions==='pending'?'in_progress':'completed',
+      pull_requests:pr.merged||state.noLink?[]:[{number:pr.number,head:{sha},base:{sha:pr.base.sha}}],check_suite_id:pr.run,status:state.actions==='pending'?'in_progress':'completed',
       conclusion:state.actions,html_url:url+'/actions/runs/'+pr.run,run_attempt:state.runAttempt||1}]
   }
   function jobs(run){
     const p=state.pulls.find(x=>x.run===run)
     return config.jobs.map((name,i)=>({name,id:run*10+i,head_sha:p.head.sha,run_id:run,status:'completed',
-      conclusion:state.actions,check_run_url:url+'/check-runs/'+(run*10+i),html_url:url+'/actions/runs/'+run+'/job/'+(run*10+i)}))
+      started_at:'2026-03-31T10:00:00Z',completed_at:'2026-03-31T10:01:05Z',conclusion:state.actions,check_run_url:url+'/check-runs/'+(run*10+i),html_url:url+'/actions/runs/'+run+'/job/'+(run*10+i)}))
   }
   function get(path,search){
     if(!path)return repo
+    if(path.startsWith('/rules/branches/'))return state.rules[path.split('/').at(-1)]
     if(path.startsWith('/git/ref/heads/')){
       const ref=branches.get(path.slice(15))
       if(!ref)throw githubFailure(404)

@@ -66,7 +66,8 @@ test('a Python list cloned from Git maintains a separate database across changes
   writeFileSync(bundle,repo.bundle())
   execFileSync('git',['-c','core.hooksPath=/dev/null','clone','-q',bundle,target])
   async function visit(callback){
-    const child=spawn(process.execPath,['start.mjs'],{cwd:target,env:{PATH:process.env.PATH,PORT:'0',TEAMROOM_APP_HOME:join(b.dir,'outputs')}})
+    const child=spawn(process.execPath,['start.mjs'],{cwd:target,env:{PATH:process.env.PATH,PORT:'0',
+      TEAMROOM_RUNTIME_IMAGE:process.env.TEAMROOM_RUNTIME_IMAGE,TEAMROOM_PYTHON_IMAGE:process.env.TEAMROOM_PYTHON_IMAGE,TEAMROOM_APP_HOME:join(b.dir,'outputs')}})
     try{
       const [data]=await once(child.stdout,'data',{signal:AbortSignal.timeout(10000)})
       const address=data.toString().trim().split(' ')[1]

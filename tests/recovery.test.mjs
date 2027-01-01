@@ -7,7 +7,7 @@ import { backup,restore } from '../lib/recovery.mjs'
 import { Ledger } from '../lib/ledger.mjs'
 import { bench } from './fixtures/bench.mjs'
 import { example } from '../web/workflow.js'
-import { previewLegacy,archives,readArchive,fromArchive,storePlan } from '../lib/migration.mjs'
+import { previewLegacy,archives,readArchive,fromArchive,storePlan,archiveView,markPlan } from '../lib/migration.mjs'
 import { Repository } from '../lib/repository.mjs'
 import { id } from '../lib/errors.mjs'
 
@@ -98,6 +98,15 @@ test('plan tasks retain the original revision, status and prerequisites, with pe
   const marks={version:1,origin:'http://127.0.0.1:4387',records:[{kind:'marks',name:'Fictional plan',
     marks:[['tasks/A20',{note:'Needs evidence',status:'missing',revision,at:new Date().toISOString()}]]}]}
   previewLegacy(ledger,lead,marks,true)
+  const original=archiveView(ledger,lead,ref)
+  assert.equal(original.marks[0][1].status,'missing')
+  const change={ref,version:original.version,task:ref.task,status:'partial',note:'Local checks only.'}
+  assert.throws(()=>markPlan(ledger,partner,change))
+  const result=markPlan(ledger,lead,change)
+  assert.equal(result.marks[0][1].status,'partial')
+  assert.throws(()=>markPlan(ledger,lead,change),{code:'stale'})
+  const cleared=markPlan(ledger,lead,{...change,version:result.version,status:'',note:''})
+  assert.deepEqual(cleared.marks,[])
   assert.equal(readArchive(ledger,lead,ref).snapshot.tasks[0].status,'open')
   assert.equal(archives(ledger,partner).length,0)
 })

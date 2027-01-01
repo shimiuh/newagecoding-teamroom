@@ -292,3 +292,9 @@ body:has(dialog[open]){overflow:hidden}
 .review-topics .topic-rule{border-top:1px solid var(--line);padding:14px 0;margin-top:12px;font-size:14px}
 .review-topics .topic-rule p{margin:5px 0}
 .review-topics details{border-radius:0;box-shadow:none;padding:10px 0}
+.private-plan,.private-plan article{min-width:0;overflow-wrap:anywhere}
+.private-plan .board-filters{margin-bottom:12px}
+.private-plan .line{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:14px 0}
+.private-plan #plan-feedback{color:var(--green)}
+.private-plan form{margin:14px 0}
+.private-plan select{max-width:100%}

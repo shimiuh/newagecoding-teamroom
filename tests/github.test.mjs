@@ -3,63 +3,13 @@ import { approval,syncPanel } from '../web/panels.js'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import { jwtVerify } from 'jose'
-import { bench,sample } from './fixtures/bench.mjs'
+import { connected } from './fixtures/journey.mjs'
 import { githubFixture } from './fixtures/github.mjs'
-import { Connector } from '../lib/github.mjs'
 import { GitHubAPI,Installation,githubFailure } from '../lib/github-api.mjs'
 import { selectReview,actionsEvidence,currentPull } from '../lib/github-gates.mjs'
-import { documentKey } from '../lib/github-flow.mjs'
 import { safeShared,spaceFor,pushSnapshot } from '../lib/github-records.mjs'
 import { availableReviews } from '../lib/state.mjs'
-import { id } from '../lib/errors.mjs'
 
-async function connected(t,opts={}){
-  let time=Date.now()
-  const b=bench(t,{...opts,clock:()=>time})
-  b.tick=(ms=70000)=>{time+=ms}
-  const g=githubFixture()
-  const link=new Connector(b.ledger,g.config,g.api)
-  const p=b.ledger.create(sample,b.lead)
-  b.id=p.id
-  await link.control('bind',p,{confirm:true},b.lead)
-  b.identity.join(b.partner,b.identity.invite(b.lead,p.id,'operator'))
-  b.ledger.grant(p.id,b.lead,b.current().rev,'ollama','test:local')
-  b.edit({type:'message',note:'PRIVATE_SENTINEL no sharing'})
-  assert.equal(g.calls.some(c=>c.method!=='GET'),false)
-  assert.equal(b.ledger.waiting(p.id),false)
-  b.edit({type:'start',confirm:true})
-  b.link=link;b.g=g
-  b.send=async()=>{
-    const result=await link.one()
-    if(!result){
-      const row=b.ledger.get("SELECT revision,error,status FROM outbound WHERE project=? AND status<>'sent' ORDER BY revision",b.id)
-      throw Error('Delivery did not finish. '+JSON.stringify(row))
-    }
-  }
-  b.review=async()=>{
-    const p=b.current()
-    const r=availableReviews(p).find(r=>r.ready)
-    if(!r)return false
-    const record=link.view(p).reviews[documentKey(r.gate,r.task)]
-    const reviewer=r.owner===b.lead?g.config.reviewers.tester:g.config.reviewers.helper
-    g.sign(record.number,reviewer,record.phrase)
-    const remoteReview=await link.review(p,r,r.owner)
-    b.ledger.edit(p.id,r.owner,p.rev,id(),{...r,type:'approve',note:'Confirmed the exact test revision.'},{remoteReview})
-    return true
-  }
-  b.until=async condition=>{
-    for(let i=0;i<100;i++){
-      const p=b.current()
-      if(condition(p))return p
-      if(p.stop||p.tasks.some(t=>t.stop))throw Error('Unexpected worker stop '+JSON.stringify(p.stop||p.tasks[0].stop))
-      if(b.ledger.waiting(p.id)){await b.send();continue}
-      if(await b.review())continue
-      if(!await b.runner.one())throw Error('Stalled at '+p.phase)
-    }
-    throw Error('Journey exceeded 100 steps.')
-  }
-  return b
-}
 test('full installation journey confirms five human approvals, repair in the same PR, CI and exact merge receipts',async t=>{
   const b=await connected(t,{reject:true})
   const {g,ledger,link}=b
@@ -76,6 +26,11 @@ test('full installation journey confirms five human approvals, repair in the sam
   b.tick()
   await b.until(p=>p.phase==='confirm-handoff')
   assert.equal(b.current().finished,undefined)
+  for(const op of [{type:'ask',question:'Change scope now?'},{type:'reopen',gate:'brief',note:'Change the plan.'}]){
+    assert.throws(()=>b.edit(op),/GitHub confirmation/)
+  }
+  b.edit({type:'message',note:'Still awaiting confirmation.'})
+  assert.equal(b.current().phase,'confirm-handoff')
   g.interrupt='/pulls/'+link.view(b.current()).reviews['project-release'].number+'/merge'
   assert.equal(await link.one(),false)
   b.tick()
@@ -146,11 +101,12 @@ test('foreign installations, forged actions, dismissed, stale, bot and self revi
   const signed=g.sign(gate.number,reviewer,gate.phrase)
   const receipt=await get()
   assert.equal(receipt.id,signed.id)
+  assert.equal(receipt.checks.proof[0].ms,65000)
   assert.throws(()=>selectReview(g.reviews,reviewer,{...g.pulls[0],user:reviewer},a.gate,a.revision))
   g.sign(gate.number,reviewer,'',{state:'DISMISSED'})
   await assert.rejects(get())
   g.sign(gate.number,reviewer,gate.phrase)
-  for(const prop of ['imposterApp','changedBlob','deletedJob']){
+  for(const prop of ['imposterApp','changedBlob','deletedJob','noLink']){
     g[prop]=true
     await assert.rejects(get())
     g[prop]=false
@@ -215,7 +171,7 @@ test('App access tokens are scoped to one selected personal installation and kep
   const g=githubFixture()
   const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048})
   const config={...g.config,clientId:'fixture-client',installationId:91}
-  let grants=0
+  let grants=0,malformed={}
   const fetcher=async(url,options)=>{
     if(url.endsWith('/installation')){
       const {payload}=await jwtVerify(options.headers.Authorization.slice(7),publicKey,{issuer:config.clientId})
@@ -228,18 +184,23 @@ test('App access tokens are scoped to one selected personal installation and kep
       assert.equal(body.permissions.actions,'read')
       assert.equal(body.permissions.administration,undefined)
       grants++
-      return Response.json({repositories:[{id:77}],token:'fixture',expires_at:new Date(Date.now()+900000).toISOString(),permissions:body.permissions})
+      return Response.json({repositories:[{id:77}],token:'fixture',expires_at:new Date(Date.now()+900000).toISOString(),permissions:body.permissions,...malformed})
     }
     assert.equal(options.headers.Authorization,'Bearer fixture')
+    if(url.includes('/rules/branches/'))return Response.json(g.rules[url.split('/').at(-1)])
     return Response.json(g.repo)
   }
   const install=()=>new Installation(config,{fetcher,load:()=>privateKey.export({type:'pkcs8',format:'pem'})})
   const api=new GitHubAPI(config,install()).client()
   await Promise.all([api.verify(),api.verify()])
   assert.equal(grants,1)
+  for(malformed of [{expires_at:new Date().toISOString()},{repositories:[{id:77},{id:78}]},
+    {permissions:{contents:'write',issues:'write',pull_requests:'write',checks:'write',actions:'read',metadata:'read',administration:'read'}}]){
+    await assert.rejects(new GitHubAPI(config,install()).client().verify(),{code:'forbidden'})
+  }
   g.repo.owner.type='Organization'
   await assert.rejects(new GitHubAPI(config,install()).client().verify())
-  assert.equal(grants,1)
+  assert.equal(grants,4)
 })
 
 test('the assigned reviewer sees the exact GitHub revision and the owner cannot sign for them',async t=>{
@@ -279,4 +240,36 @@ test('an open task decision cancels an in-flight write and prevents a superseded
   assert.equal(decision.event.task,task)
   assert.equal(await b.link.deliver(decision,new AbortController().signal),true)
   assert.ok(!b.g.pulls.some(x=>x.title.startsWith(task)))
+})
+
+test('default manual merges retain the handoff approval before GitHub drops its open PR link',async t=>{
+  const b=await connected(t)
+  const {g,link}=b
+  g.config.allowMerge=false
+  const merged=[]
+  for(let step=0;step<80&&b.current().phase!=='done';step++){
+    const p=b.current()
+    if(b.ledger.waiting(p.id)){
+      if(await link.one())continue
+      const m=link.view(p)
+      const gate=m.reviews['project-handoff']
+      const open=g.pulls.find(x=>x.state==='open')
+      if(gate&&open?.number===gate.number&&!g.reviews.some(r=>r.pr===gate.number)){
+        g.sign(gate.number,g.config.reviewers.tester,gate.phrase)
+      }else{
+        assert.match(m.message,/manual GitHub merge/)
+        assert.ok(open)
+        assert.ok(g.reviews.some(r=>r.pr===open.number))
+        if(open.number===gate?.number)assert.ok(m.pulls.find(r=>r.number===gate.number).handoffReceipt)
+        // Synthetic GitHub owner acts outside the connector.
+        assert.equal(g.calls.filter(x=>x.path.endsWith('/merge')).length,merged.length)
+        await g.api.client(undefined,()=>true).write('PUT','/pulls/'+open.number+'/merge',{sha:open.head.sha,merge_method:'merge'})
+        merged.push(open.number)
+      }
+      b.tick()
+    }else if(!await b.review())assert.ok(await b.runner.one())
+  }
+  assert.equal(b.current().phase,'done')
+  assert.equal(new Set(merged).size,5)
+  assert.equal(g.calls.filter(x=>x.path.endsWith('/merge')).length,merged.length)
 })

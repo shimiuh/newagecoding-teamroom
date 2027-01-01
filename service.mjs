@@ -1,3 +1,4 @@
+import { randomBytes,createHmac } from 'node:crypto'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { pathToFileURL } from 'node:url'
@@ -13,7 +14,7 @@ import { application } from './lib/application.mjs'
 import { safeFault,requireThat,missing,denied,Fault } from './lib/errors.mjs'
 import { dataHome } from './lib/recovery.mjs'
 
-const files=new Set(['/workspace.html','/workspace.css','/workspace.js','/panels.js','/forms.js','/mark.svg','/dmsans.woff2',
+const files=new Set(['/workspace.html','/workspace.css','/workspace.js','/archive.js','/panels.js','/forms.js','/mark.svg','/dmsans.woff2',
   ...['maya','theo','jules','iris','nina','leo'].map(name=>'/portraits/'+name+'.svg')])
 const web=resolve(import.meta.dirname,'web')
 const security={
@@ -46,6 +47,7 @@ export async function startWorkspace({storage=dataHome(),port=0,provider,config=
   const connector=connectorFactory?await connectorFactory(store):null
   const models=provider||new Providers({personal:plans})
   const supervisor=new Supervisor(store,models,{interval,connector})
+  const hostKey=randomBytes(32).toString('hex')
   let handle,oauth,url
   const server=createServer({maxHeaderSize:16384,requestTimeout:20000,headersTimeout:12000},async(req,res)=>{
     for(const [k,v] of Object.entries(security))res.setHeader(k,v)
@@ -68,7 +70,12 @@ export async function startWorkspace({storage=dataHome(),port=0,provider,config=
       if(target.search||target.hash)throw missing()
       if(req.headers.origin&&req.headers.origin!==url)throw denied()
       if(req.method==='GET'){
-        if(path==='/health')return send(200,{service:'Teamroom',version:1})
+        if(path==='/health'){
+          const challenge=req.headers['x-teamroom-launch']
+          const proof=issueSetup&&typeof challenge==='string'&&/^[a-f0-9-]{36}$/.test(challenge)?
+            createHmac('sha256',hostKey).update(url+'/'+challenge).digest('hex'):undefined
+          return send(200,{service:'Teamroom',version:1,proof})
+        }
         if(path==='/list.mjs'||path==='/list.css')return await asset(resolve(import.meta.dirname,'templates/app'),path,res)
         if(path!=='/'&&!files.has(path))throw missing()
         try{return await asset(web,path==='/'?'/workspace.html':path,res)}
@@ -99,6 +106,7 @@ export async function startWorkspace({storage=dataHome(),port=0,provider,config=
   oauth=new OAuth({store,identity,plans,origin:url,config})
   handle=application({store,identity,oauth,plans,provider:models,supervisor,connector})
   const setup=issueSetup?identity.bootstrap():null
+  if(issueSetup)store.set('launch-host',hostKey)
   if(auto)supervisor.start()
   let stopping
   const stop=()=>stopping??=(async()=>{
@@ -106,6 +114,7 @@ export async function startWorkspace({storage=dataHome(),port=0,provider,config=
     server.closeIdleConnections()
     await close
     await supervisor.stop()
+    if(issueSetup)store.run("DELETE FROM config WHERE key='launch-host' AND value=?",hostKey)
     store.close()
   })()
   return {store,identity,supervisor,plans,connector,server,url,setup,stop}

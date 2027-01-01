@@ -1,10 +1,12 @@
-import { writeFileSync,renameSync,existsSync,unlinkSync } from 'node:fs'
+import { createHmac } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { writeFileSync,renameSync,existsSync,unlinkSync,lstatSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { dataHome,backup,restore } from '../lib/recovery.mjs'
-import { Ledger } from '../lib/ledger.mjs'
+import { Ledger,privateRoot } from '../lib/ledger.mjs'
 import { Identity } from '../lib/identity.mjs'
-import { storePlan } from '../lib/migration.mjs'
+import { preparePlan,storePlan } from '../lib/migration.mjs'
 import { readFileSync } from 'node:fs'
 import { id } from '../lib/errors.mjs'
 import { pathToFileURL } from 'node:url'
@@ -18,16 +20,55 @@ function entryFile(root,url,code){
   renameSync(temp,path)
   return path
 }
+// Reopening the launcher is an OS-user action. A listening HTTP service
+// alone is never sufficient to receive a fresh owner invitation.
+export async function reopen(root,port){
+  if(!Number.isInteger(port)||port<1||port>65535)throw Error('Choose a local port.')
+  const url='http://127.0.0.1:'+port
+  const challenge=id()
+  let response
+  try{
+    response=await fetch(url+'/health',{headers:{'X-Teamroom-Launch':challenge},redirect:'error',signal:AbortSignal.timeout(1800)})
+  }catch(e){
+    if(e.cause?.code==='ECONNREFUSED')return null
+    throw Error('Local port did not respond. Check the running workspace.')
+  }
+  const existing=await response.json().catch(()=>null)
+  const busy='Port busy or a different workspace is running. Check TEAMROOM_PORT and TEAMROOM_HOME.'
+  if(existing?.service!=='Teamroom'||!existing.proof||!existsSync(join(root,'ledger.sqlite')))throw Error(busy)
+  const check=new DatabaseSync(join(privateRoot(root),'ledger.sqlite'),{readOnly:true})
+  let key
+  try{
+    key=check.prepare("SELECT value FROM config WHERE key='launch-host'").get()?.value
+    if(!key||createHmac('sha256',key).update(url+'/'+challenge).digest('hex')!==existing.proof)throw Error(busy)
+  }finally{check.close()}
+  const db=new Ledger(root)
+  try{
+    if(db.setting('launch-host')!==key)throw Error(busy)
+    const path=join(db.root,'Open Teamroom.html')
+    if(db.get('SELECT 1 FROM users'))return entryFile(db.root,url)
+    const identity=new Identity(db)
+    const file=lstatSync(path,{throwIfNoEntry:false})
+    if(file&&(!file.isFile()||file.uid!==process.getuid()||file.size>4000||file.mode&0o077))throw Error('Inspect the private launcher file.')
+    const existingCode=file&&readFileSync(path,'utf8').match(/#invite=([-_a-zA-Z0-9]{43})/)?.[1]
+    if(existingCode){
+      let valid
+      try{valid=identity.lookup(existingCode)}catch{}
+      if(valid?.purpose==='setup'&&valid.expires>db.clock()+60000)return entryFile(db.root,url,existingCode)
+    }
+    return entryFile(db.root,url,identity.bootstrap())
+  }finally{db.close()}
+}
+
 export async function launch(startWorkspace){
   process.umask(0o077)
   const port=Number(process.env.TEAMROOM_PORT||4390)
   const open=process.argv.includes('--open')
   const root=dataHome()
   const config={googleId:process.env.TEAMROOM_GOOGLE_CLIENT_ID,googleSecret:process.env.TEAMROOM_GOOGLE_CLIENT_SECRET}
-  const existing=await fetch('http://127.0.0.1:'+port+'/health',{redirect:'error',signal:AbortSignal.timeout(1500)}).then(r=>r.json()).catch(()=>null)
+  const existing=await reopen(root,port)
   if(existing){
-    const page=join(root,'Open Teamroom.html')
-    if(existing.service!=='Teamroom'||!existsSync(page))throw Error('Port busy. Choose a separate TEAMROOM_PORT and TEAMROOM_HOME.')
+    const page=existing
     if(open&&process.platform==='darwin')execFile('/usr/bin/open',[page])
     console.log('Teamroom is already running. Open '+page)
     return
@@ -39,12 +80,13 @@ export async function launch(startWorkspace){
   console.log('Teamroom is running at '+room.url)
   if(room.setup)console.log('Create the first account within an hour by opening the private file '+page)
   if(open&&process.platform==='darwin')execFile('/usr/bin/open',[page])
+  let hadSetup=Boolean(room.setup)
   const cleanup=setInterval(()=>{
     room.store.run('DELETE FROM invites WHERE expires<=?',Date.now())
-    if(!room.store.get("SELECT 1 FROM invites WHERE purpose='setup'")){
-      entryFile(room.store.root,room.url)
-      clearInterval(cleanup)
-    }
+    const pending=Boolean(room.store.get("SELECT 1 FROM invites WHERE purpose='setup'"))
+    if(hadSetup&&!pending)entryFile(room.store.root,room.url)
+    hadSetup=pending
+    if(!pending&&room.store.get('SELECT 1 FROM users'))clearInterval(cleanup)
   },15000)
   const shutdown=async()=>{
     clearInterval(cleanup)
@@ -59,20 +101,23 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   process.umask(0o077)
   const [action,file,value,checksum]=process.argv.slice(2)
   if(action==='restore')console.log(restore(file,value,checksum))
-  else{
+  else if(action==='owner'){
+    const page=await reopen(dataHome(),Number(process.env.TEAMROOM_PORT||4390))
+    if(!page)throw Error('Start the workspace first.')
+    console.log('Open '+page)
+  }else{
     const db=new Ledger(dataHome())
     try{
       if(action==='backup')console.log(backup(db,file))
-      else if(action==='owner'){
-        const code=new Identity(db).bootstrap()
-        if(!code)throw Error('An account already exists. Sign in instead.')
-        const port=Number(process.env.TEAMROOM_PORT||4390)
-        console.log('Open '+entryFile(db.root,'http://127.0.0.1:'+port,code))
+      else if(action==='prepare-plan'){
+        const stat=lstatSync(file)
+        if(!stat.isFile()||stat.uid!==process.getuid()||stat.mode&0o077||stat.size>10_000_000)throw Error('Choose an owner-only regular plan file.')
+        console.log(preparePlan(db,JSON.parse(readFileSync(file,'utf8'))))
       }else if(action==='plan'){
         const user=db.get('SELECT id FROM users WHERE login=? AND disabled=0',value)
         if(!user)throw Error('Select an active local user.')
         console.log(storePlan(db,user.id,JSON.parse(readFileSync(file,'utf8'))))
-      }else throw Error('Choose owner, plan, backup or restore.')
+      }else throw Error('Choose owner, prepare-plan, plan, backup or restore.')
     }finally{db.close()}
   }
 }

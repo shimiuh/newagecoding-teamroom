@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { chromium,webkit } from 'playwright-core'
 import { setTimeout as wait } from 'node:timers/promises'
 import { startWorkspace } from '../service.mjs'
+import { preparePlan } from '../lib/migration.mjs'
 import { syntheticBoard } from './fixtures/projects.mjs'
 import { fixtureProvider,sample } from './fixtures/bench.mjs'
 
@@ -97,12 +98,34 @@ async function check(engine){
     await lead.locator('form').waitFor()
     await shot(lead,'login')
     await narrow(lead,'login')
+    const snapshot={name:'Practice plan',revision:'b'.repeat(40),tasks:['A1','A2','B1','B2','C'].map((stage,index)=>({
+      id:stage+'-1',stage,title:'Reservation '+stage,status:index?'unverified':'done',pre:[],parents:[],ref:'proposal.md',work:'Check the request.',test:'Reserve one slot.'
+    })),parents:[],inputs:[],gates:[],cases:[],sync:[],render:[],google:[],evidence:{internal:{rows:[]},routes:{rows:[]},capabilities:{rows:[]}}}
+    assert.equal(preparePlan(r.store,snapshot).tasks,5)
+    assert.equal(preparePlan(r.store,snapshot).exists,true)
     await register(lead,r.setup,'Lead')
     await lead.locator('.welcome-panel').waitFor()
     await shot(lead,'start')
     await narrow(lead,'start')
     writeFileSync(join(root,'implementation-board.json'),JSON.stringify(await syntheticBoard().preview()),{mode:0o600})
     await nav(lead,'account')
+    assert.throws(()=>preparePlan(r.store,snapshot))
+    await doIt(lead,'archive')
+    await lead.locator('[name=plan-stage]').selectOption('B2')
+    await lead.locator('[name=plan-query]').fill('reservation')
+    await lead.locator('[data-form="mark-plan"] [name=status]').selectOption('missing')
+    await lead.locator('[data-form="mark-plan"] [name=note]').fill('Missing the test receipt.')
+    await submit(lead,'mark-plan')
+    await lead.getByText('Saved B2-1',{exact:true}).waitFor()
+    await shot(lead,'private-plan')
+    await narrow(lead,'private-plan')
+    await doIt(lead,'close')
+    await doIt(lead,'archive')
+    await lead.locator('[name=plan-mine]').selectOption('missing')
+    assert.equal(await lead.locator('[name=plan-task]').inputValue(),'B2-1')
+    assert.equal(await lead.locator('[data-form="mark-plan"] [name=note]').inputValue(),'Missing the test receipt.')
+    assert.match(await lead.locator('#plan-detail').textContent(),/Unverified/)
+    await doIt(lead,'close')
     await doIt(lead,'board')
     await lead.locator('.board-group details').first().waitFor()
     assert.equal(await lead.locator('.board-group details').count(),48)
@@ -132,6 +155,10 @@ async function check(engine){
     await doIt(lead,'close')
     const partner=await page()
     await register(partner,invite,'Operator')
+    await nav(partner,'account')
+    await partner.getByText('Private archives',{exact:true}).waitFor()
+    assert.equal(await partner.locator('[data-do="archive"]').count(),0)
+    await nav(partner,'flow')
     await partner.locator('.pipeline').waitFor()
     assert.notEqual(get().routes.questions,get().owner)
     await doIt(lead,'refresh')
@@ -238,7 +265,8 @@ async function check(engine){
     const path=join(root,'checkout')
     await bundle.saveAs(join(root,'project.bundle'))
     execFileSync('git',['-c','core.hooksPath=/dev/null','clone','-q',join(root,'project.bundle'),path])
-    const child=spawn(process.execPath,['start.mjs'],{cwd:path,env:{PATH:process.env.PATH,PORT:'0',TEAMROOM_APP_HOME:join(root,'shared-data')}})
+    const child=spawn(process.execPath,['start.mjs'],{cwd:path,env:{PATH:process.env.PATH,PORT:'0',
+      TEAMROOM_RUNTIME_IMAGE:process.env.TEAMROOM_RUNTIME_IMAGE,TEAMROOM_PYTHON_IMAGE:process.env.TEAMROOM_PYTHON_IMAGE,TEAMROOM_APP_HOME:join(root,'shared-data')}})
     try{
       const [msg]=await once(child.stdout,'data',{signal:AbortSignal.timeout(12000)})
       const app=await page()

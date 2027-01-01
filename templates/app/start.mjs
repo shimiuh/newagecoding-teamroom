@@ -2,16 +2,14 @@
 import { checkRecord,RecordError } from './records.mjs'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { runFeature } from './lib/preview.mjs'
 import { randomBytes } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 
 const nonce=randomBytes(24).toString('base64url')
 const load=name=>readFileSync(new URL('./'+name,import.meta.url))
 const model=JSON.parse(load('application.json'))
 const store=model.profile==='records'?(await import('./storage.mjs')).openList(model):null
-const exec=promisify(execFile)
+let running=0
 const server=createServer(async(req,res)=>{
   const origin='http://127.0.0.1:'+server.address().port
   const send=(status,data,type='application/json')=>{
@@ -48,16 +46,14 @@ const server=createServer(async(req,res)=>{
     const input=op.input
     const t=model.tasks.find(x=>x.id===id)
     if(!t||!/^src\/task-\d+\.(py|mts|mjs)$/.test(t.source))return send(400,{})
-    const py=t.source.endsWith('.py')
-    const script=py?'import runpy,json,sys; print(json.dumps(runpy.run_path(sys.argv[1])["solve"](json.loads(sys.argv[2])),allow_nan=False))':
-      'const {solve}=await import("./"+process.argv[1]);console.log(JSON.stringify(await solve(JSON.parse(process.argv[2]))))'
-    const args=py?['-I','-S','-B','-c',script]:['--permission','--allow-fs-read=./src','--input-type=module','-e',script]
-    const result=await exec(py?'python3':process.execPath,[...args,t.source,JSON.stringify(input)],{
-      cwd:fileURLToPath(new URL('.',import.meta.url)),timeout:5000,maxBuffer:96000,killSignal:'SIGKILL',
-      env:{PATH:'/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin',HOME:'/nonexistent',LANG:'C',TZ:'UTC'}
-    })
-    const output=JSON.parse(result.stdout)
-    send(200,records?store.change(op,output,model.key):{output})
+    if(running>=2)return send(429,{error:'Two features are already running. Try again in a moment.'})
+    running++
+    const cancel=new AbortController()
+    res.once('close',()=>cancel.abort())
+    try{
+      const {output}=await runFeature({stack:model.stack,task:t,code:load(t.source).toString('utf8'),input,signal:cancel.signal})
+      send(200,records?store.change(op,output,model.key):{output})
+    }finally{running--}
   }catch(e){
     if(e instanceof RecordError)return send(e.status,{error:e.message})
     send(422,{error:'The module could not process this input. Check its contract.'})}

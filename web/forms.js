@@ -74,7 +74,7 @@ export function entry({setup,google},invite,mode){
     </div><div class="local">${icon('lock')} Local workspace on this computer</div></section>
     <main id="content" class="sign"><div class="signin">${mark}<h2>${create?setup?'Set up your workspace':'Join the team':'Welcome back'}</h2>
     <p>${create?setup?'Create the first lead account.':'Use your personal invitation to get started.':'Sign in to your team workspace.'}</p>
-    ${setup&&!invite?'<aside class="callout">Open the private setup link from Start Workspace.command on this Mac. You can also enter the setup code below.</aside>':''}
+    ${setup&&!invite?'<aside class="callout">Double-click Start Workspace.command on this Mac to open the private setup link. If the link expired, the launcher renews it.</aside>':''}
     <form data-form="${create?'register':'login'}">
     ${create?tag('invite',setup?'Setup code':'Invitation code',invite,'password','required autocomplete="off"')+tag('label','Display name','','text','required maxlength="70" autocomplete="name"'):''}
     ${tag('login','Username','','text','required minlength="2" maxlength="40" autocomplete="username" autocapitalize="none"')}

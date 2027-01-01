@@ -139,3 +139,18 @@ test('job drivers include the actual verification command, approved requirements
   assert.ok(j.driver.controls.includes('3.2.1'))
   assert.ok(j.driver.stopAfter)
 })
+
+test('pausing a single task retires its worker and leaves a sibling eligible for work',()=>{
+  const p=engineering([task([1]),task([2]),{...task([3]),depends:[1,2]}])
+  const [a,b]=upcoming(p)
+  const action={type:'pause-task',task:'T1'}
+  assert.throws(()=>command(p,action,'partner'))
+  command(p,action,'owner')
+  assert.throws(()=>command(p,action,'owner'))
+  assert.deepEqual(upcoming(p).map(x=>x.key),[b.key])
+  assert.throws(()=>acceptResult(p,a,{head:'stale'}))
+  submit(p,{head:'sibling-tests'},'T2')
+  command(p,{type:'resume-task',task:'T1'},'owner')
+  assert.deepEqual(upcoming(p).map(x=>x.task),['T1','T2'])
+  assert.notEqual(upcoming(p)[0].key,a.key)
+})
