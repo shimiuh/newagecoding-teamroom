@@ -237,6 +237,7 @@ async function action(what,value){
     case 'invite':return modal('Invite a teammate',form('invite',`<p>Share the one-time code privately. The recipient can join from a separate browser profile on this Mac.</p>${pick('purpose','Responsibilities',[
       ['operator','Operator · all questions and first four reviews'],['member','Member · assign responsibilities later']
     ],p.approvals.some(a=>a.current)?'member':'operator')}<p>The lead keeps release approval. This code does not grant access to your other projects, plan archives or AI account.</p>`,'Create invitation','plus'))
+    case 'copy-review':await navigator.clipboard.writeText(value);return notify('Review line copied.')
     case 'copy':await navigator.clipboard.writeText($('#invite-code').value);return notify('Invitation copied.')
     case 'role':return modal('Agent rules',agentHelp(s.catalog.agents[value]))
     case 'guide':return guide(value)
@@ -298,7 +299,6 @@ async function action(what,value){
     case 'sync':await project('sync');return refresh()
     case 'bind':case 'issue':return modal(what==='issue'?'Start from an issue':'Link GitHub',form(what,`<p>${esc(s.github.slug)} · ${esc(s.github.visibility)}</p>${what==='issue'?tag('issue','Issue number','','number','min="1" required')+pick('stack','Language',stackOptions):''}
       ${check('allowed','I authorize this repository to receive the project plan, formal decisions, code, tests and review records after activation. Private discussions stay local.')}`,'Continue','branch'))
-    case 'map-login':return modal('GitHub reviewer',form('map-login',`<input type="hidden" name="user" value="${esc(value)}">`+tag('login','Verified GitHub username','','text','required'),'Save mapping'))
     default: throw Error('Action unavailable.')
   }
 }
@@ -388,7 +388,6 @@ async function save(el,button){
       const result=await call('use-archive',{ref:{...archiveData.ref,task:v.task},stack:v.stack})
       s.page='flow';return refresh(result.id)
     }
-    case 'map-login':await project(k,v);break
     case 'bind':await project(k,{confirm:info.has('allowed')});break
     case 'confirm':{
       switch(v.action){

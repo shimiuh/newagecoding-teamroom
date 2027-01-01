@@ -89,8 +89,14 @@ function nextAction(s){
     title=p.cancelled?'Run cancelled':'Work paused'
     detail=p.connection?'You can inspect existing results before resuming.':'Choose a project connection and resume when ready.'
     button=!p.connection?nav('team','Choose AI','settings','primary'):isLead(s)?btn('resume','Resume work',{ico:'play',style:'primary'}):''
-  }else if(queue.length&&p.active){
-    title='Waiting for GitHub';detail=queue[0].error||'Confirming shared work before the next step.'
+  }else if(p.repository&&(!remote?.enabled||p.repository.reconcile)){
+    title='Check the GitHub connection'
+    detail=remote?.enabled?'Review the restored state before sending queued work.':'Synchronization is paused. The lead needs to confirm the repository and installation.'
+    button=nav('activity','Inspect connection','branch','primary')
+    tone='red'
+  }else if(queue.length&&p.active&&!q){
+    title=handoffReview(s)?'Review the handoff document in GitHub':'Waiting for GitHub'
+    detail=queue[0].error||'Confirming shared work before the next step.'
     button=nav('activity','View sync','branch','primary')
   }else if(q){
     title='A decision for '+userLabel(s.current.members,p.routes.questions)
@@ -212,14 +218,38 @@ function code(s){
 export function diff(text){
   return `<pre class="diff">${text.split('\n').map(l=>`<span class="${l.startsWith('+')?'add':l.startsWith('-')?'del':''}">${esc(l)}</span>`).join('\n')}</pre>`
 }
-function syncPanel(s){
+function handoffReview(s){
+  const {p,remote}=s.current
+  const record=remote?.reviews?.['project-handoff']
+  return record&&record.revision===p.packet?.head&&remote.pulls.some(pr=>pr.number===record.number&&pr.status!=='merged')?record:null
+}
+function reviewInstructions(s,record,owner){
+  const {remote}=s.current
+  const login=remote?.mapped?.[owner]
+  if(!record||!remote?.enabled)return '<p class="callout">Waiting for a confirmed GitHub revision. Check synchronization in Activity.</p>'
+  const mine=s.account.id===owner
+  return `<section class="callout github-sign">
+    <strong>${gitLink(record.url,'Review PR #'+record.number)} · ${record.gate==='handoff'?'Handoff document':esc(roles[record.gate])}</strong>
+    <small>Check the base and head before you approve.</small>
+    <code>Base ${esc(record.baseSha)}<br>Head ${esc(record.sha)}</code>
+    ${!login?'<p>The operator must map this reviewer to a verified GitHub account.</p>':`<p>${mine?'Sign in as':'Waiting for'} <strong>${esc(login)}</strong>${mine?'. Choose Approve in GitHub and include this line in the review body.':'.'}</p>
+    ${mine?`<code>${esc(record.phrase)}</code>${btn('copy-review','Copy review line',{value:record.phrase})}`:''}`}
+    ${record.gate==='handoff'?'<small>The release pull request follows after these documents merge.</small>':''}
+  </section>`
+}
+export function syncPanel(s){
   const {p,remote,queue}=s.current
-  return `<section class="panel">${heading('GitHub',p.repository?badge(queue.length?queue.length+' pending':'Synced',queue.length?'blue':'green'):badge('Local only'))}
+  const held=p.repository&&(!remote?.enabled||p.repository.reconcile||queue.some(x=>x.status==='held'))
+  const handoff=handoffReview(s)
+  return `<section class="panel">${heading('GitHub',p.repository?held?badge('On hold','red'):badge(queue.length?queue.length+' pending':remote.at?'Synced':'Linked',queue.length?'blue':'green'):badge('Local only'))}
   ${p.repository?`<p>${esc(p.repository.slug)} · ${gitLink(remote?.url,'Root issue')}</p>
+  ${remote?.root?.title?`<p>${esc(remote.root.title)} · ${status(remote.root.state)} · ${date(remote.root.updated)}</p>`:''}
   <p>Last confirmation ${date(remote?.at)}. ${esc(remote?.message)}</p>
-  ${remote?.pulls?.map(pr=>`<div class="docrow">${gitLink(pr.url,pr.title)} ${branch(pr.sha)} ${status(pr.status)}</div>`).join('')||''}
+  ${!remote?.enabled?'<p class="problem">The configured installation is unavailable. Queued changes stay here.</p>':''}
+  ${handoff?reviewInstructions(s,handoff,p.routes.release):''}
+  ${remote?.pulls?.map(pr=>`<div class="docrow remote-pr"><span>${gitLink(pr.url,pr.title)} ${branch(pr.sha)} ${gitLink(pr.checks?.url,'Checks')}</span> ${status(pr.status)}</div>`).join('')||''}
   ${queue.map(x=>`<p>Revision ${x.revision} · ${status(x.status)} ${esc(x.error)}</p>`).join('')}
-  ${isLead(s)?btn('sync','Reconcile now',{ico:'refresh'}):''}`:`<p>Branches, tests and commits stay on this computer. Connecting a project shares its project record with the configured repository.</p>
+  ${isLead(s)&&remote?.enabled?btn('sync',p.repository.reconcile?'Confirm restored state and reconcile':'Reconcile now',{ico:'refresh'}):''}`:`<p>Branches, tests and commits stay on this computer. Connecting a project shares its project record with the configured repository.</p>
     ${s.github&&s.account.admin&&isLead(s)&&!p.active&&p.phase==='intake'?btn('bind','Link repository',{ico:'branch'}):'<small>Use an authorized GitHub App installation to enable synchronization.</small>'}`}</section>`
 }
 function operations(s){
@@ -322,17 +352,19 @@ export function approval(s,index,file){
   const t=p.tasks.find(x=>x.id===r.task)
   const mine=r.owner===s.account.id
   const doc=r.gate==='release'?p.packet:p[r.gate]
-  const record=remote?.reviews?.[(r.task||'project')+'-'+r.gate]
+  const candidate=remote?.reviews?.[(r.task||'project')+'-'+r.gate]
+  const record=candidate?.revision===r.revision?candidate:null
+  const canVerify=!p.repository||(remote?.enabled&&!p.repository.reconcile&&record&&remote.mapped?.[r.owner])
   const body=`<div class="eyeline">${badge('Review '+r.phase+' of 5','blue')}${branch(r.revision)} ${badge(userLabel(members,r.owner))}</div>
     ${doc?`<div class="copy document">${esc(doc.body)}</div>`:''}
     ${r.gate==='design'?p.tasks.map(x=>`<details><summary>${x.id} · ${esc(x.title)}</summary>${proof(x)}</details>`).join(''):''}
     ${t?proof(t):''}
     ${file?`<details open><summary>Candidate diff</summary>${diff(file.diff)}</details>`:''}
-    ${p.repository?`<p class="callout">${gitLink(record?.url,'Open GitHub review')} Submit a review for this exact commit under the assigned GitHub identity. Teamroom will verify it before advancing. ${queue.length?'Synchronization is pending.':''}</p>`:''}`
+    ${p.repository?reviewInstructions(s,record,r.owner):''}`
   return body+(mine?`<form data-form="review"><input type="hidden" name="index" value="${index}">
     <h3>Required checks</h3>${r.checks.map((label,i)=>check('c'+i,label,'')).join('')}
     ${area('note','Review rationale or requested changes','','required maxlength="1600" rows="3"')}
     ${feedback}<footer><button type="submit" name="choice" value="return" class="danger">Request changes</button>
-    <button name="choice" type="submit" value="approve" class="primary" ${!r.ready||queue.length||s.stopped?'disabled':''}>${p.repository?'Verify approval':r.gate==='release'?'Approve handoff':'Approve revision'}</button></footer>
+    <button name="choice" type="submit" value="approve" class="primary" ${!r.ready||queue.length||s.stopped||!canVerify?'disabled':''}>${p.repository?'Verify approval':r.gate==='release'?'Approve handoff':'Approve revision'}</button></footer>
   </form>`:`<p class="callout">Waiting for ${esc(userLabel(members,r.owner))} to review this revision.</p>`)
 }

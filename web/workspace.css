@@ -273,3 +273,8 @@ body:has(dialog[open]){overflow:hidden}
   .stat strong{font-size:22px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+.github-sign{display:grid;gap:10px;justify-items:start;margin:14px 0}
+.github-sign p{margin:0}
+.github-sign code{background:var(--paper,#fff);line-height:1.65;overflow-wrap:anywhere;user-select:all}
+.remote-pr span{min-width:0;overflow-wrap:anywhere}
+.remote-pr a{line-height:1.8}

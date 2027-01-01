@@ -9,7 +9,7 @@ on:
       - 'teamroom/**'
       - 'candidate/**'
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, 'feature/**']
 permissions:
   contents: read
 concurrency:
@@ -52,7 +52,9 @@ jobs:
           docker pull "$TEAMROOM_PYTHON_IMAGE"
       - name: Verify coordinator and disposable workspaces
         if: matrix.suite == 'execution'
-        run: npm test
+        run: |
+          npm test
+          npm run check:applications
       - name: Install browser runtimes
         if: matrix.suite == 'browsers'
         run: node node_modules/playwright-core/cli.js install --with-deps chromium webkit
