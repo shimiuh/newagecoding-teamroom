@@ -1,0 +1,13 @@
+{
+  "name": "Shelf labels",
+  "stack": "python",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "LabelCleaner Function",
+      "source": "src/task-1.py",
+      "contract": "The `solve(value)` function takes a string as input (`value`) and returns a cleaned string. The cleaned string must have all leading/trailing whitespace removed, be converted to lowercase, and return an empty string if the input is blank.",
+      "input": "  Title   "
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+[
+  {
+    "id": "T1",
+    "title": "LabelCleaner Function",
+    "depends": [],
+    "acceptance": [
+      1,
+      2,
+      3
+    ],
+    "contract": "The `solve(value)` function takes a string as input (`value`) and returns a cleaned string. The cleaned string must have all leading/trailing whitespace removed, be converted to lowercase, and return an empty string if the input is blank.",
+    "source": "src/task-1.py",
+    "tests": [
+      {
+        "input": "  Title   ",
+        "expected": "title"
+      }
+    ],
+    "qaDigest": "df0549ab87aca74580f6a689fca1cf8cc94eb0cc33d79712e8b5fadedea9113b"
+  }
+]
