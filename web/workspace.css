@@ -303,3 +303,10 @@ body:has(dialog[open]){overflow:hidden}
 .design-example{border:1px solid var(--line);padding:12px;border-radius:12px;min-width:0}
 .design-example small{display:block;margin:8px 0 4px}
 .design-example pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.private-plan .plan-note{margin:12px 0;padding:14px;border-radius:10px;background:#eef1ff;color:#263475}
+.private-plan .plan-note p{margin:6px 0}
+.private-plan .plan-links button{width:100%;display:flex;height:auto;white-space:normal;text-align:left;justify-content:space-between;flex-wrap:wrap;padding:10px 12px;margin:6px 0}
+.private-plan .plan-links button>span:first-child{min-width:0;flex:1 1 190px;overflow-wrap:anywhere}
+.private-plan #plan-detail h3{scroll-margin-top:80px}
+.private-plan .board-filters label[hidden]{display:none}

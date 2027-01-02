@@ -14,7 +14,7 @@ import { application } from './lib/application.mjs'
 import { safeFault,requireThat,missing,denied,Fault } from './lib/errors.mjs'
 import { dataHome } from './lib/recovery.mjs'
 
-const files=new Set(['/workspace.html','/workspace.css','/workspace.js','/archive.js','/panels.js','/forms.js','/mark.svg','/dmsans.woff2',
+const files=new Set(['/workspace.html','/workspace.css','/workspace.js','/archive.js','/plan-model.js','/panels.js','/forms.js','/mark.svg','/dmsans.woff2',
   ...['maya','theo','jules','iris','nina','leo'].map(name=>'/portraits/'+name+'.svg')])
 const web=resolve(import.meta.dirname,'web')
 const security={

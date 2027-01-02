@@ -442,7 +442,7 @@ async function save(el,button){
     case 'mark-plan':{
       const {ref,a,update}=archiveData
       const result=await call('mark-plan',{ref,version:a.version,...v})
-      if(archiveData?.a===a)update(v.task,result)
+      if(archiveData?.a===a)update(v.section,v.task,result)
       return
     }
     case 'from-archive':{
