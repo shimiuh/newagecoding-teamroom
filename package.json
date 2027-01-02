@@ -1,0 +1,42 @@
+{
+  "name": "teamroom",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=24.10.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "import:plan": "node scripts/import-plan.mjs",
+    "prestart": "npm run build",
+    "start": "node server.mjs",
+    "pretest": "npm run build",
+    "test": "node --test tests/*.test.mjs",
+    "verify:handbook": "node --test tests/protocol.test.mjs tests/edition.test.mjs",
+    "verify": "npm run typecheck && npm test && npm run check:applications",
+    "capacity": "node scripts/capacity.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "board": "node scripts/sync-board.mjs",
+    "check:applications": "node scripts/check-applications.mjs",
+    "pretest:browser": "npm run build",
+    "test:browser": "node tests/browser.mjs && node tests/workspace-browser.mjs",
+    "qualify:local": "node scripts/qualification.mjs",
+    "rehearse": "node scripts/rehearse.mjs",
+    "example:tasks": "node scripts/task-example.mjs",
+    "preworkspace": "npm run build",
+    "workspace": "node service.mjs",
+    "admin": "node scripts/launch.mjs",
+    "test:workspace": "node tests/workspace-browser.mjs",
+    "test:release": "npm run verify && npm run test:browser",
+    "lint": "node scripts/build.mjs",
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.1"
+  },
+  "dependencies": {
+    "jose": "6.3.1",
+    "typescript": "5.9.3"
+  }
+}
