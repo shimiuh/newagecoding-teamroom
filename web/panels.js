@@ -259,6 +259,7 @@ export function syncPanel(s){
   ${remote?.milestone?.url?`<p>${gitLink(remote.milestone.url,'Delivery milestone')} · ${esc(remote.milestone.state)}</p>`:''}
   ${remote?.board?.url?`<p>${gitLink(remote.board.url,'Project board')}${remote.board.differences?.length?' · External edits preserved. Review the board.':''}</p>`:''}
   ${remote?.root?.title?`<p>${esc(remote.root.title)} · ${status(remote.root.state)} · ${date(remote.root.updated)}</p>`:''}
+  ${remote?.root?.changed?'<p class="problem">The source issue changed. Resolve the change before the next delivery or approval.</p>':''}
   <p>Last confirmation ${date(remote?.at)}. ${esc(remote?.message)}</p>
   ${!remote?.enabled?'<p class="problem">The configured installation is unavailable. Queued changes stay here.</p>':''}
   ${handoff?reviewInstructions(s,handoff,p.routes.release):''}

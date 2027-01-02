@@ -350,3 +350,57 @@ test('a lost milestone acknowledgment and a reopened design preserve the parent 
   assert.equal(g.issues[2].milestone.id,g.milestones[1].id)
   assert.notEqual(g.issues[2].number,task.number)
 })
+
+test('duplicate and out-of-order GitHub refreshes cannot overwrite a newer source or authorize stale work',async t=>{
+  const b=await connected(t)
+  const {g,link}=b
+  await b.send()
+  const p=b.current(),api=g.api.client()
+  const source=structuredClone(g.issues[0])
+  const barrier=Promise.withResolvers(),release=Promise.withResolvers()
+  const slow={get:async path=>{
+    const original=await api.get(path)
+    barrier.resolve()
+    await release.promise
+    return original
+  }}
+  const earlier=link.poll(p,slow)
+  await barrier.promise
+  g.issues[0].title='Updated requirements'
+  await link.poll(p,api)
+  await link.poll(p,api)
+  release.resolve()
+  await earlier
+  assert.equal(link.view(p).root.title,g.issues[0].title)
+  assert.equal(link.view(p).root.changed,true)
+  assert.equal(await b.runner.one(),true)
+  assert.equal(await link.one(),false)
+  assert.equal(g.pulls.length,0)
+  assert.equal(g.branches.size,2)
+  assert.equal(b.ledger.claim(),null)
+  Object.assign(g.issues[0],source)
+  await link.control('sync',b.current(),{},b.lead)
+  assert.equal(link.view(p).root.changed,false)
+  await b.send()
+  assert.equal(g.pulls.length,1)
+})
+test('an edited task cannot accept a fresh GitHub approval or race the integration merge',async t=>{
+  const b=await connected(t)
+  const {g,link}=b
+  await b.until(p=>p.tasks[0]?.status==='engineering'&&!b.ledger.waiting(p.id))
+  const task=g.issues[1],original=task.body
+  task.body+=' Changed outside the reviewed contract.'
+  await assert.rejects(b.review(),/changed or moved/)
+  task.body=original
+  await b.until(p=>p.tasks[0]?.status==='done')
+  const prior=g.branches.get('develop')
+  task.state='closed'
+  assert.equal(await link.one(),false)
+  assert.equal(g.branches.get('develop'),prior)
+  assert.equal(b.ledger.claim(),null)
+  task.state='open'
+  await link.control('sync',b.current(),{},b.lead)
+  await b.send()
+  assert.equal(task.state_reason,'completed')
+  assert.notEqual(g.branches.get('develop'),prior)
+})
