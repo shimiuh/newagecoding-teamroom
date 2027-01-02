@@ -23,6 +23,7 @@
     "test:browser": "node tests/browser.mjs && node tests/workspace-browser.mjs",
     "qualify:local": "node scripts/qualification.mjs",
     "rehearse": "node scripts/rehearse.mjs",
+    "example:tasks": "node scripts/task-example.mjs",
     "preworkspace": "npm run build",
     "workspace": "node service.mjs",
     "admin": "node scripts/launch.mjs",

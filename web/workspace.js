@@ -1,9 +1,10 @@
-import {esc,icon,avatar,date,badge,btn,tag,area,pick,check,feedback,form,entry,intakeForm,pilotSample,stackOptions,profileOptions,usageLink,short,human} from './forms.js'
+import {esc,icon,avatar,date,badge,btn,tag,area,pick,check,feedback,form,entry,intakeForm,pilotSample,taskSample,stackOptions,profileOptions,usageLink,short,human} from './forms.js'
 import {planView,mountPlan} from './archive.js'
-import {page,approval,intakeDetails,proof,userLabel,boardPanel} from './panels.js'
+import {page,approval,intakeDetails,proof,userLabel,boardPanel,pilotPanel} from './panels.js'
 
 const $=query=>document.querySelector(query)
 const root=$('#room'),dialog=$('dialog')
+let pilot
 let serial=0,working=false,polling=false,draft=false,timer,imported,grantAccounts=[],archiveData,openReview,joinCode=''
 const storeKey='teamroom.session'
 const hash=new URLSearchParams(location.hash.slice(1))
@@ -249,8 +250,8 @@ async function action(what,value){
     case 'google-link':return startAuth('google-link')
     case 'plan':return startAuth('plan',{registration:value||undefined})
     case 'disconnect':return confirm('Disconnect this plan?',what,'Projects using this registration will pause and their grants will be revoked.','Disconnect',value)
-    case 'new':case 'sample':case 'seed':
-      return modal(what==='seed'?'Project details':'New project',intakeForm(what==='sample'?pilotSample:what==='seed'?p.seed:{},what==='seed'),true)
+    case 'new':case 'sample':case 'task-sample':case 'seed':
+      return modal(what==='seed'?'Project details':'New project',intakeForm(what==='task-sample'?taskSample:what==='sample'?pilotSample:what==='seed'?p.seed:{},what==='seed'),true)
     case 'select':s.page='flow';return refresh(value)
     case 'join':return showJoin()
     case 'invite':return modal('Invite a teammate',form('invite',`<p>Share the one-time code privately. The recipient can join from a separate browser profile on this Mac.</p>${pick('purpose','Responsibilities',[
@@ -268,6 +269,10 @@ async function action(what,value){
     case 'copy':await navigator.clipboard.writeText($('#invite-code').value);return notify('Invitation copied.')
     case 'role':return modal('Agent rules',agentHelp(s.catalog.agents[value]))
     case 'guide':return guide(value)
+    case 'pilot':{
+      pilot=await call('pilot',{id:p?.owner===s.account.id?p.id:null})
+      return modal('Pilot readiness',pilotPanel(pilot),true)
+    }
     case 'readiness':{
       modal('Checking workspace','<p role="status">Running isolated examples and reading local settings. No AI request is sent.</p>')
       const report=await call('readiness')
@@ -339,6 +344,9 @@ async function action(what,value){
     case 'archive':return openArchive(Number(value))
     case 'sync':await project('sync');return refresh()
     case 'bind':case 'issue':return modal(what==='issue'?'Start from an issue':'Link GitHub',form(what,`<p>${esc(s.github.slug)} · ${esc(s.github.visibility)}</p>${what==='issue'?tag('issue','Issue number','','number','min="1" required')+pick('stack','Language',stackOptions)+pick('profile','Application type',profileOptions):''}
+      ${s.github.visibility==='private'?pick('purpose','How will you use this project?',[
+        ['pilot','Private pilot · Hold until qualified'],['trial','Qualification trial · Disposable synthetic data only']],'pilot'):
+        '<p>Public reference. Use disposable synthetic examples only.</p>'}
       ${check('allowed','I authorize this repository to receive the project plan, formal decisions, code, tests and review records after activation. Private discussions stay local.')}`,'Continue','branch'))
     default: throw Error('Action unavailable.')
   }
@@ -362,9 +370,15 @@ async function save(el,button){
       if(joinCode)showJoin()
       return
     }
+    case 'pilot-hold':case 'pilot-approve':{
+      await project('pilot-decision',{choice:k.slice(6),revision:pilot.revision,note:v.note,confirm:!!v.confirm,
+        checks:pilot.checks.filter((_,i)=>v['confirmed-'+i])})
+      await refresh()
+      return action('pilot')
+    }
     case 'join':await call('join',v);s.page='flow';return refresh(null)
     case 'new':case 'issue':{
-      const fresh=await call(k==='new'?'create':'issue',k==='new'?{seed:seedFrom(v),key:el.dataset.key??=crypto.randomUUID()}:{number:Number(v.issue),stack:v.stack,profile:v.profile,confirm:true})
+      const fresh=await call(k==='new'?'create':'issue',k==='new'?{seed:seedFrom(v),key:el.dataset.key??=crypto.randomUUID()}:{number:Number(v.issue),stack:v.stack,profile:v.profile,confirm:true,purpose:v.purpose})
       s.page='flow';return refresh(fresh.id)
     }
     case 'seed':await act({type:'seed',seed:seedFrom(v)});break
@@ -435,7 +449,7 @@ async function save(el,button){
       const result=await call('use-archive',{ref:{...archiveData.ref,task:v.task},stack:v.stack})
       s.page='flow';return refresh(result.id)
     }
-    case 'bind':await project(k,{confirm:info.has('allowed')});break
+    case 'bind':await project(k,{confirm:info.has('allowed'),purpose:v.purpose});break
     case 'confirm':{
       switch(v.action){
         case 'halt':await call('halt',{on:!s.stopped});break

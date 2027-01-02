@@ -47,6 +47,12 @@ export const pilotSample={name:'Reading list',stack:'javascript',
   must:['Remove blank titles','Remove exact duplicates','Sort the remaining titles alphabetically'],
   limits:['Use plain English text','No network access','Do not store personal data'],
   example:'Input ["Zoo","Amber","","Zoo"] returns ["Amber","Zoo"].'}
+export const taskSample={name:'Day list',stack:'python',profile:'records',
+  idea:'A saved task list with one Python feature that cleans up a single task title. The existing list interface handles due dates, priorities, notes and completion.',
+  user:'A student planning the week',goal:'A pasted task title is easy to read without changing any words.',
+  must:['Trim spaces at both ends of one task title','Replace every group of internal spaces with one space','Keep capitalization, numbers and punctuation exactly as typed'],
+  limits:['Input and output are each a single plain string','Do not add dates or tags to the text','Use no packages or network calls'],
+  example:'Input "  Read   chapter  7!  " returns "Read chapter 7!" after cleaning the spacing.'}
 export const profileOptions=[['utility','Feature utility · input and result'],['records','Saved list · items, due dates and notes']]
 export function intakeForm(seed={},update=false){
   return form(update?'seed':'new',
@@ -60,7 +66,7 @@ export function intakeForm(seed={},update=false){
       area('must','Essentials · 3 to 10, one per line',seed.must?.join('\n'),'rows="3" placeholder="Describe each behavior."')+
       area('limits','Constraints or exclusions · at least 3, one per line',seed.limits?.join('\n'),'rows="3"')+
       area('example','Example input, action and result',seed.example,'rows="2" maxlength="1200"'),
-      update?'Save details':'Create project','arrow',!update?btn('sample','Fill example',{style:'quiet'}):'')
+      update?'Save details':'Create project','arrow',!update?btn('sample','Sorting example',{style:'quiet'})+btn('task-sample','Task list example',{style:'quiet'}):'')
 }
 
 export function entry({setup,google},invite,mode){

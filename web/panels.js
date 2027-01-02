@@ -107,6 +107,9 @@ function nextAction(s){
     }else if(!p.connection){
       title='Choose the project’s AI connection';detail='Use an installed local model or a connection explicitly shared with this project.'
       button=nav('team','Choose AI','settings','primary')
+    }else if(p.repository?.purpose==='pilot'&&p.pilot?.state!=='approved'){
+      title='Pilot on hold';detail='The lead must resolve the outstanding checks and approve this scope.'
+      button=isLead(s)&&s.account.admin?btn('pilot','Review pilot',{ico:'check'}):''
     }else{
       title='Ready for Maya';detail='The project details are complete. Check the roles and usage limits before enabling work.'
       button=isLead(s)?btn('start','Enable automation',{style:'primary',ico:'play'}):''
@@ -252,12 +255,14 @@ export function syncPanel(s){
   const held=p.repository&&(!remote?.enabled||p.repository.reconcile||queue.some(x=>x.status==='held'))
   const handoff=handoffReview(s)
   return `<section class="panel">${heading('GitHub',p.repository?held?badge('On hold','red'):badge(queue.length?queue.length+' pending':remote.at?'Synced':'Linked',queue.length?'blue':'green'):badge('Local only'))}
-  ${p.repository?`<p>${esc(p.repository.slug)} · ${gitLink(remote?.url,'Root issue')}</p>
+  ${p.repository?`<p>${esc(p.repository.slug)} · ${p.repository.purpose==='pilot'?'Private pilot':'Synthetic trial'} · ${gitLink(remote?.url,'Root issue')}</p>
+  ${remote?.milestone?.url?`<p>${gitLink(remote.milestone.url,'Delivery milestone')} · ${esc(remote.milestone.state)}</p>`:''}
+  ${remote?.board?.url?`<p>${gitLink(remote.board.url,'Project board')}${remote.board.differences?.length?' · External edits preserved. Review the board.':''}</p>`:''}
   ${remote?.root?.title?`<p>${esc(remote.root.title)} · ${status(remote.root.state)} · ${date(remote.root.updated)}</p>`:''}
   <p>Last confirmation ${date(remote?.at)}. ${esc(remote?.message)}</p>
   ${!remote?.enabled?'<p class="problem">The configured installation is unavailable. Queued changes stay here.</p>':''}
   ${handoff?reviewInstructions(s,handoff,p.routes.release):''}
-  ${remote?.pulls?.map(pr=>`<div class="docrow remote-pr"><span>${gitLink(pr.url,pr.title)} ${branch(pr.sha)} ${gitLink(pr.checks?.url,'Checks')}</span> ${status(pr.status)}</div>`).join('')||''}
+  ${remote?.pulls?.map(pr=>`<div class="docrow remote-pr"><span>${gitLink(pr.url,pr.title)} ${branch(pr.sha)} ${gitLink(pr.checks?.url,'PR checks')} ${gitLink(pr.integration?.url,'Branch checks')}</span> ${status(pr.status)}</div>`).join('')||''}
   ${queue.map(x=>`<p>Revision ${x.revision} · ${status(x.status)} ${esc(x.error)}</p>`).join('')}
   ${isLead(s)&&remote?.enabled?btn('sync',p.repository.reconcile?'Confirm restored state and reconcile':'Reconcile now',{ico:'refresh'}):''}`:`<p>Branches, tests and commits stay on this computer. Connecting a project shares its project record with the configured repository.</p>
     ${s.github&&s.account.admin&&isLead(s)&&!p.active&&p.phase==='intake'?btn('bind','Link repository',{ico:'branch'}):'<small>Use an authorized GitHub App installation to enable synchronization.</small>'}`}</section>`
@@ -344,7 +349,7 @@ function account(s){
     <div class="buttons">${btn('plan','Continue with ChatGPT')}${usageLink}</div>
     <small>Plan access and project grants are separate. Provider tokens stay in memory until disconnect or server restart. To use local Ollama, choose Add connection in Team & access.</small></section>
     ${a.admin?`<section class="panel">${heading('Workspace controls',badge(s.stopped?'Stopped':'Running',s.stopped?'red':'green'))}
-    <div class="buttons">${btn('readiness','Check setup',{ico:'check'})}${btn('board','Implementation board',{ico:'queue'})}</div>
+    <div class="buttons">${btn('readiness','Check setup',{ico:'check'})}${btn('board','Implementation board',{ico:'queue'})}${btn('pilot','Pilot readiness',{ico:'check'})}</div>
     <p>Halting stops active jobs and blocks the entire queue. You can still sign in and inspect saved work.</p>
     ${btn('halt',s.stopped?'Restart workers':'Stop all workers',{style:s.stopped?'primary':'danger',ico:s.stopped?'play':'hand'})}</section>`:''}</div>
     <div class="column"><section class="panel">${heading('Private archives',btn('import','Import',{ico:'upload'}))}
@@ -442,4 +447,26 @@ export function boardPanel(b){
         <div class="buttons">${gitLink(row.url,'Issue #'+row.number)} ${file?gitLink('https://github.com/'+b.slug+'/blob/main/tests/'+file+'.test.mjs','Test coverage'):''}</div>
       </details>`
     }).join('')}</section>`).join('')}`
+}
+
+export function pilotPanel(report){
+  const label=report.approved?'Approved scope':'Pilot on hold'
+  const blocks=report.blockedBy.map(reason=>'<li>'+esc(reason)+'</li>').join('')
+  const reference=report.trials.map(t=>`<li><a href="https://github.com/${esc(t.slug)}/pull/${esc(t.pr)}" target="_blank" rel="noreferrer">${esc(t.slug)} #${esc(t.pr)}</a> · ${short(t.merge)}</li>`).join('')
+  const approvals=report.checks.map((x,i)=>check('confirmed-'+i,x)).join('')
+  const notes=report.prior.slice().reverse().map(x=>`<details><summary>${esc(x.state)} · ${date(x.at)}</summary><p>${esc(x.note)}</p>
+    <small>Scope ${short(x.scope)} · ${x.trials.length} private runs · ${x.blockedBy.length} blockers</small></details>`).join('')
+  const formNote=area('note','Decision, evidence and retest instructions','','rows="3" maxlength="1600" required')
+  return `<div class="docrow"><strong>${esc(report.name||'Workspace readiness')}</strong>${badge(label,report.approved?'green':'red')}</div>
+    <p>Use synthetic examples for practice. A formal pilot needs a separate private project and explicit approval. A pilot decision never starts a job or authorizes deployment.</p>
+    <h3>Private trial evidence</h3><p>${report.trials.length} verified handoffs · ${report.people} personal plan users</p>
+    ${reference?'<ul>'+reference+'</ul>':''}
+    ${blocks?'<h3>What still needs work</h3><ul>'+blocks+'</ul>':''}
+    ${notes?'<h3>Prior decisions</h3>'+notes:''}
+    ${report.canDecide?form('pilot-hold',formNote,'Keep pilot on hold','hand'):''}
+    <h3>Lead review</h3>
+    ${report.canDecide&&!blocks&&!report.approved?form('pilot-approve',approvals+formNote+
+      check('confirm','I approve a pilot for this exact intake, repository and team. Further work still needs explicit activation.'),'Approve pilot scope','check'):
+      '<ul>'+report.checks.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>'}
+    <small>Only the workspace lead can record a decision on a new private intake. Recording a hold blocks activation of that intake.</small>`
 }

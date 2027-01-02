@@ -12,10 +12,11 @@ export async function connected(t,opts={}){
   const b=bench(t,{...opts,clock:()=>Date.now()+time})
   b.tick=(ms=70000)=>{time+=ms}
   const g=githubFixture()
+  opts.prepareGitHub?.(g)
   let link=new Connector(b.ledger,g.config,g.api)
   const p=b.ledger.create({...sample,...opts.seed},b.lead)
   b.id=p.id
-  await link.control('bind',p,{confirm:true},b.lead)
+  await link.control('bind',p,{confirm:true,purpose:'trial'},b.lead)
   b.identity.join(b.partner,b.identity.invite(b.lead,p.id,'operator'))
   b.ledger.grant(p.id,b.lead,b.current().rev,'ollama',opts.model||'test:local')
   b.edit({type:'message',note:'PRIVATE_SENTINEL no sharing'})

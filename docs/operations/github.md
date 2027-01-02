@@ -51,12 +51,43 @@ Example settings use fictional IDs and a placeholder workflow blob. Replace all 
 
 Export `TEAMROOM_GITHUB_CONFIG` with the absolute settings filename and run `npm run doctor`. The diagnostic reads installation identity, selected permissions and effective branch rules. It sends no model prompt. Confirm the selected project again in the UI. A linked intake must be synthetic or explicitly approved for the configured repository.
 
+## Link a private Project for live work
+
+Use a dedicated, existing private Project owned by the personal repository owner. Link it only to this repository. A workspace trial and its future pilot belong in separate private repositories. Give each its own Project. Start with an empty board. The implementation backlog command above uses a different board.
+
+GitHub describes the [Projects API permissions](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects) and the [Project fields](https://docs.github.com/en/graphql/reference/projects). Under an approved operator login, inspect the private Project number, owner and node ID. The following read-only query uses the currently selected GitHub CLI account. Check that account first.
+
+~~~sh
+gh api user --jq .login
+gh api graphql -F number=8 -f query='query($number:Int!){viewer{login projectV2(number:$number){id number public closed viewerCanUpdate repositories(first:2){nodes{nameWithOwner}}}}}'
+~~~
+
+Replace the example number. Require the correct owner and a single intended repository, a private, open board and write access. Supply an approved personal Projects credential in a separate, owner-only file outside all repositories. It needs the Projects read/write permission and visibility into the selected private issues. Check the actual grant before using it. A personal credential can have broader access than the one-repository installation. Decline excessive access and keep the pilot on hold if the scope is unsuitable. Keep the credential out of Git, Actions, browser forms, shell history and agent settings. Do not give this permission to an agent.
+
+Add the following property to the top-level private settings object. Replace the example node ID, number and canonical path. This optional bridge never starts a sign-in or reads the current CLI login in the background.
+
+~~~json
+{
+  "project": {
+    "number": 8,
+    "node": "REPLACE_WITH_PROJECT_NODE_ID",
+    "tokenPath": "/private/example/project-access"
+  }
+}
+~~~
+
+Restart and use `npm run doctor`. The connector uses the installation to check the repository and a separate user connection to check the board. Verify both before binding. Linking pins the destination in the project. Changing the account, repository or board holds previously bound work. Restore the original settings to reconcile pending activity. The connector rejects truncated lists. It supports at most 100 cards and 60 fields per board, including archived records returned by GitHub.
+
+Each confirmed delivery updates the root and applicable task cards. The connector creates missing Teamroom text fields. It changes previously confirmed values and preserves conflicting manual edits. A card can show a decision, an Actions run and a PR number. Editing it cannot grant permission, approve a PR or change the local workflow. Verify the actual issue and current review. Correct diverging fields on GitHub before retrying. A failed or interrupted board operation leaves the queue pending. The coordinator retains the preceding repository confirmation to avoid replaying a successful merge.
+
 ## Work and recovery
 
 Use **My account → Start from a GitHub issue** for an open work issue or link a fresh intake before activation. Complete the intake and assign reviewers. For each formal gate, follow the link from Teamroom, inspect the exact base and candidate, submit an approving GitHub review with the displayed confirmation line, then record the gate rationale in Teamroom. Engineering and QA sign independently on the same PR. The release owner reviews the handoff document and the final promotion separately. With manual merge, wait until the coordinator reports that a merge is required. Use a merge commit, then refresh synchronization. Do not squash or rebase the verified candidate.
 
+Accepting a design creates one delivery milestone and one tracked issue per task. The issues link to the parent, approved documents and prerequisites. The parent shows the approved task map. Integrated issues link to their reviews and branch checks. Reopening a design retires intact, coordinator-owned issues from the previous cycle. A manually changed issue or an unexpected open assignment holds closure for reconciliation. The source issue stays available for future revisions. Delivery closes its own milestone only after the verified handoff.
+
 When a write loses its reply, look for the existing branch, issue, PR, decision or merge. Use **Activity** to reconcile. A missing permission or changed owner, workflow, visibility, base, review or head stops progression. Restore the authorized installation and reconcile before retrying. If work changed, review a fresh candidate. Preserve the earlier receipt. Never force a branch, reuse a different account, or substitute a human comment for an approval.
 
-For an open public reference PR, run `node scripts/verify-github.mjs OWNER/REPOSITORY REPOSITORY_ID PR_NUMBER HEAD_BRANCH BASE_BRANCH`. This is a read-only check. Capture the linked run before merging because GitHub can remove the open-PR association after closure. Verify the two parents and tree of the actual merge. The connector also retains pre-merge job IDs for recovery.
+For an open public reference PR, run `node scripts/verify-github.mjs OWNER/REPOSITORY REPOSITORY_ID PR_NUMBER HEAD_BRANCH BASE_BRANCH`. This is a read-only check. Capture the linked run before merging because GitHub can remove the open-PR association after closure. Verify the two parents and tree of the actual merge. The connector also retains pre-merge job IDs for recovery. Run `node scripts/verify-github.mjs OWNER/REPOSITORY REPOSITORY_ID push develop MERGE_SHA` on the new branch commit. Repeat on `main` after promotion. Teamroom checks the integration run on the exact branch and commit before a linked job or handoff can advance. A merged change with a failing run stays on hold. Review the failure and use a reviewed revert or repair PR if the code must change.
 
 See GitHub's [installation authentication](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation), [branch rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) and [Projects overview](https://docs.github.com/en/issues/planning-and-tracking-with-projects/learning-about-projects/about-projects) for operator setup.

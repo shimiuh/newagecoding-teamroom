@@ -129,6 +129,10 @@ test('two personal connections stay separate, refresh serially, stream results a
     return b.ledger.connection(key)
   }
   const a=connect(b.lead,'alpha',10),c=connect(b.partner,'beta',600)
+  assert.throws(()=>plans.attach(b.partner,{client:'other-registration',subject:'alpha',label:'alternate',tokens:{
+    access_token:'synthetic',scope,refresh_token:'test-only',expires_in:600
+  }}),/permission/)
+  assert.equal(plans.list(b.partner).length,1)
   const models=await Promise.all([1,2].map(()=>plans.models(b.lead,a.registration)))
   assert.deepEqual(models[0],[{model:'b',display:'b'}])
   const run=connection=>plans.generate({connection,messages:[{content:'fixture'}],format:{}})

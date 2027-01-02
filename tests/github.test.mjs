@@ -40,6 +40,12 @@ test('full installation journey confirms five human approvals, repair in the sam
   assert.equal(end.finished.remote.merge,g.branches.get('main'))
   assert.equal(g.issues.length,2)
   assert.equal(g.issues[1].state,'closed')
+  assert.equal(g.milestones.length,1)
+  assert.equal(g.milestones[0].state,'closed')
+  assert.equal(g.issues[1].milestone.id,g.milestones[0].id)
+  assert.match(g.issues[1].body,/Accepted requirements #\d+ · Approved design #\d+/)
+  assert.ok(g.comments.some(row=>row.body.includes('Integrated branch checks')))
+  assert.ok(g.comments.some(row=>row.body.includes('Main branch checks')))
   assert.equal(g.pulls.length,5)
   assert.equal(g.reviews.length,6)
   assert.equal(g.checks.filter(c=>c.conclusion==='failure').length,1)
@@ -272,4 +278,75 @@ test('default manual merges retain the handoff approval before GitHub drops its 
   assert.equal(b.current().phase,'done')
   assert.equal(new Set(merged).size,5)
   assert.equal(g.calls.filter(x=>x.path.endsWith('/merge')).length,merged.length)
+})
+
+test('missing, stale, pending or red branch checks after a merge keep the next role locked without merging twice',async t=>{
+  const b=await connected(t)
+  const {g,link,ledger}=b
+  await b.until(p=>p.phase==='design')
+  const state=()=>ledger.get("SELECT status,error FROM outbound WHERE project=? AND status<>'sent'",b.id)
+  g.noPush=true
+  assert.equal(await link.one(),false)
+  assert.equal(g.pulls[0].merged,true)
+  assert.equal(state().status,'waiting')
+  assert.match(state().error,/integration checks/)
+  assert.equal(ledger.claim(),null)
+  g.noPush=false
+  g.pushBranch='unrelated'
+  b.tick()
+  assert.equal(await link.one(),false)
+  assert.equal(state().status,'waiting')
+  g.pushBranch='develop'
+  g.pushResult='pending'
+  b.tick()
+  assert.equal(await link.one(),false)
+  assert.equal(ledger.claim(),null)
+  g.pushResult='failure'
+  b.tick()
+  assert.equal(await link.one(),false)
+  assert.equal(state().status,'held')
+  assert.equal(ledger.claim(),null)
+  await link.control('sync',b.current(),{},b.lead)
+  g.pushResult='success'
+  await b.send()
+  const pr=link.view(b.current()).pulls[0]
+  assert.equal(pr.integration.sha,g.branches.get('develop'))
+  assert.equal(pr.integration.branch,'develop')
+  assert.notEqual(pr.integration.run,pr.checks.run)
+  assert.equal(g.calls.filter(x=>x.path.endsWith('/merge')).length,1)
+  assert.equal((await b.runner.one()),true)
+})
+
+test('a lost milestone acknowledgment and a reopened design preserve the parent and retire only owned work',async t=>{
+  const b=await connected(t)
+  const {g,link}=b
+  await b.until(p=>p.phase==='initialize')
+  g.interrupt='/milestones'
+  assert.equal(await link.one(),false)
+  assert.equal(g.milestones.length,1)
+  assert.equal(g.issues.length,1)
+  b.tick()
+  await b.send()
+  assert.equal(g.milestones.length,1)
+  assert.equal(g.issues.length,2)
+  const task=g.issues[1]
+  const initial=task.body
+  task.body+=' Another person revised this issue.'
+  b.edit({type:'reopen',gate:'design',note:'Check the handling of punctuation before proceeding.'})
+  assert.equal(await link.one(),false)
+  assert.equal(task.state,'open')
+  assert.equal(g.milestones[0].state,'open')
+  assert.equal(b.ledger.claim(),null)
+  task.body=initial
+  await link.control('sync',b.current(),{},b.lead)
+  await b.send()
+  assert.equal(task.state_reason,'not_planned')
+  assert.equal(g.issues[0].state,'open')
+  assert.equal(g.milestones[0].state,'closed')
+  await b.until(p=>p.phase==='initialize')
+  await b.send()
+  assert.equal(g.issues.length,3)
+  assert.equal(g.milestones.length,2)
+  assert.equal(g.issues[2].milestone.id,g.milestones[1].id)
+  assert.notEqual(g.issues[2].number,task.number)
 })

@@ -20,11 +20,27 @@ Use a private Mac with Node 24.10 or newer, Git, Homebrew Python 3 and a locally
 
 Open **My account → Check setup** to run small, isolated language checks and see which connections are configured. The command-line equivalent is `npm run doctor`. It probes installed local models without inference. It does not log in to a personal plan, submit a prompt or grant authority to write to GitHub.
 
+## Review a pilot
+
+Open **My account → Pilot readiness**. Local exercises remain available for practice with synthetic information. A new private GitHub link defaults to a pilot intake on hold. Only select **Qualification trial** when the disposable project is authorized for synthetic testing. The [GitHub operator guide](./github.md) covers account, App, board and repository setup.
+
+1. Use two fresh trial projects under the same lead in the same workspace. Complete each path through a separate private GitHub handoff. Use different verified human reviewers and two real member plan connections across the trials. At least one trial must return and repair a defective change. A grant alone supplies no evidence of use.
+2. Stop workers before changing installations. Reconcile previous work and save the private backup. Switch to the separately approved pilot repository and its dedicated Project, then restart the coordinator. The trial receipts stay in the local workspace. The new repository cannot qualify itself.
+3. Create the intended intake, assign members and choose a project connection. Review the trial links, current scope, problems and required retests. The lead can record a hold. The coordinator checks accepted job provenance, matching reviews, current policy, separate runtime receipts and final GitHub merge records. Local exercises, imported records and the public reference cannot clear the hold.
+4. Independently check the rebuild, rollback, isolation, spending controls, access, incident response and applicable SDLC controls. Record the lead's decision and supporting evidence privately. The lead must also be the workspace administrator. Review the record again if the scope or membership changes before activation.
+5. Enabling work remains a separate action. The server rechecks the stored decision and private repository access. Subsequent project gates still require current evidence. Pause or cancel the project if conditions change after activation. A pilot decision never authorizes deployment.
+
 ## Application profiles
 
 Choose **Utility** for an input and result, or **Saved list** for a working record-based app. A saved list supports create, edit, priority, due date, notes, completion, text search, archive, restore, permanent removal and JSON export. Team members share the project list. Version checks protect against stale saves. A cloned app keeps a separate per-user SQLite data file and starts without project records.
 
 Each work item supplies one independently testable JSON transformation as a JavaScript, TypeScript or Python module. The generated application has a local web form, an example, a result viewer, source, executable tests and a verification runbook. Use explicit state in the input for stateful examples. This profile excludes arbitrary third-party packages, deployments, network services and generated database migrations. Keep a larger idea in planning until it can be broken into supported work items.
+
+### Try a task list
+
+Select **New project → Task list example** to preview a Python saved list. Change any example values before creating the project. The list interface provides persistence and editing. The agents implement the title cleanup feature and its tests. A title such as `"  Read   chapter  7!  "` should become `"Read chapter 7!"`. Try it first with synthetic input. Creating a project does not enable work.
+
+For a separate local-model exercise, run `npm run example:tasks` with a locally installed model. The driver uses a temporary workspace and synthetic reviews. It cannot approve a real project. It runs five independent examples before saving a Git bundle under `test-results/day-list`. Inspect the result and clone the bundle into an empty folder. The two browser sessions in the workspace share project records. A standalone clone has a separate local data file.
 
 ## Accounts and privacy
 

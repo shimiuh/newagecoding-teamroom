@@ -23,7 +23,7 @@ Run `npm run test:release` for the full suite. To inspect a single group, run `n
 | [M1.1](https://github.com/shimiuh/newagecoding-teamroom/issues/6) | Separate shared facts from execution state | [Tested](../../tests/github.test.mjs) | Transactional state, remote readback, ordered writes and interruption recovery. |
 | [M1.2](https://github.com/shimiuh/newagecoding-teamroom/issues/7) | Enforce identities and permissions | [Tested](../../tests/accounts.test.mjs) | Membership, role checks, revocation and task-scoped leases. |
 | [M1.G1](https://github.com/shimiuh/newagecoding-teamroom/issues/8) | Configure one private test project | [Access needed](../../tests/github.test.mjs) | Install the private repository App and verify branch rules with separate people. |
-| [M1.G2](https://github.com/shimiuh/newagecoding-teamroom/issues/9) | Synchronize Issues, Projects and PRs | [Access needed](../../tests/project-board.test.mjs) | Issues and PRs exercised. The personal Project requires additional access. |
+| [M1.G2](https://github.com/shimiuh/newagecoding-teamroom/issues/9) | Synchronize Issues, Projects and PRs | [Access needed](../../tests/delivery-board.test.mjs) | Issue and PR activity is verified. Private cards and interruption recovery use fixtures. Personal Projects access is still needed. |
 | [M1.G3](https://github.com/shimiuh/newagecoding-teamroom/issues/10) | Put plans and specifications under review | [Human review](../../tests/backlog.test.mjs) | The backlog, dependencies and reviewed document path are implemented. Inspect the change. |
 | [M1.3](https://github.com/shimiuh/newagecoding-teamroom/issues/11) | Import browser projects safely | [Tested](../../tests/recovery.test.mjs) | Explicit per-origin archive with a dry run and historical approvals. |
 | [M1.4](https://github.com/shimiuh/newagecoding-teamroom/issues/12) | Separate client plans and projects | [Tested](../../tests/recovery.test.mjs) | Separate member grants, read-only planning snapshots and retained source revisions. |
@@ -85,7 +85,7 @@ Run `npm run test:release` for the full suite. To inspect a single group, run `n
 | --- | --- | --- | --- |
 | [M7.1](https://github.com/shimiuh/newagecoding-teamroom/issues/39) | Run negative and resilience tests | [Human review](../../tests/github.test.mjs) | Review negative scenarios and residual risks before opening a pilot. |
 | [M7.2](https://github.com/shimiuh/newagecoding-teamroom/issues/40) | Build a disposable app twice | [Live trial](../../tests/qualification.test.mjs) | Two clean synthetic failure drills passed. Private GitHub trials with real identities remain required. |
-| [M7.3](https://github.com/shimiuh/newagecoding-teamroom/issues/41) | Decide whether to start the pilot | [Human review](../../tests/task-flow.test.mjs) | Pilot on hold pending the designated lead’s decision and external trials. |
+| [M7.3](https://github.com/shimiuh/newagecoding-teamroom/issues/41) | Decide whether to start the pilot | [Human review](../../tests/pilot.test.mjs) | The lead can hold or approve a qualified scope. Live private trials and a real decision remain open. |
 
 ## Prepare wider use
 

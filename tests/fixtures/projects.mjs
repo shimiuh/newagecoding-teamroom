@@ -1,3 +1,4 @@
+import { offline } from '../../lib/errors.mjs'
 import { baseline,projection } from '../../lib/board-view.mjs'
 import { issueBoard } from '../../lib/project-board.mjs'
 
@@ -19,9 +20,9 @@ export function syntheticBoard(){
 }
 
 const wrap=nodes=>({pageInfo:{hasNextPage:false},nodes})
-export function syntheticProject(){
-  const owner={login:'tester',id:'user',__typename:'User'}
-  const viewer={login:'tester',id:'user'}
+export function syntheticProject(login='tester'){
+  const owner={login,id:'user',__typename:'User'}
+  const viewer={login,id:'user'}
   const fixture={project:null,writes:[],fault:null}
   fixture.graph=async(query,vars)=>{
     const list=fixture.project?[fixture.project]:[]
@@ -47,14 +48,27 @@ export function syntheticProject(){
       result={addProjectV2ItemById:{item:{id:item.id}}}
     }else if(query.startsWith('mutation TeamroomValue(')){
       const item=p.items.nodes.find(x=>x.id===input.itemId)
-      item.fieldValues.nodes.push({text:input.value.text,field:{id:input.fieldId}})
+      const old=item.fieldValues.nodes.find(x=>x.field.id===input.fieldId)
+      if(old)old.text=input.value.text
+      else item.fieldValues.nodes.push({text:input.value.text,field:{id:input.fieldId}})
       result={updateProjectV2ItemFieldValue:{projectV2Item:{id:item.id}}}
     }else throw Error('Unexpected mutation')
     if(fixture.fault&&query.includes(fixture.fault)){
       fixture.fault=null
-      throw Error('Lost receipt')
+      throw offline('Lost receipt')
     }
     return result
   }
   return fixture
+}
+
+export function board(g){
+  const b=syntheticProject('owner')
+  g.config.project={node:'project',number:8,tokenPath:'/private/fixture'}
+  g.repo.node_id='repo'
+  g.repo.owner.node_id='user'
+  b.project={id:'project',public:false,number:8,owner:{login:'owner',id:'user',__typename:'User'},
+    viewerCanUpdate:true,closed:false,repositories:wrap([{id:'repo'}]),fields:wrap([]),items:wrap([])}
+  g.api.project=async()=>({who:g.repo.owner,graph:b.graph})
+  return b
 }

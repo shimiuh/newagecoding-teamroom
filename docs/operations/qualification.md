@@ -43,6 +43,14 @@ Two new exercises then completed with the same installed local model. Each rejec
 
 Inspect the ignored `test-results/qualification` directory on the machine that ran the drill. Repeating a trial creates a fresh run record. The [verification record](./status.md) covers the separate public GitHub check and outstanding private trial.
 
+## Python saved-list exercise
+
+On 2 January 2027 UTC, a fresh local-model exercise using `npm run example:tasks` produced a Python task title module in a saved-list application. An earlier attempt left two spaces where one was required. The attempted repair was identical. No new commit was accepted for that repair. The coordinator now requests a corrected draft, with a bounded number of retries. Repeating the exercise uses a fresh repository.
+
+The successful exercise used seven model calls, 8,500 reported tokens and 103.545 worker seconds. The two synthetic users recorded five approvals. Five extra title examples passed, including punctuation and repeated spaces. A clean clone matched the handoff commit and tree. The clone passed its two unit cases and one acceptance case. Chromium and WebKit each exercised adding, editing, setting a priority and due date, completing, searching, archiving, restoring and exporting. Each browser also recovered the saved items after a process restart. The check used disposable data and no external account or GitHub writes.
+
+The list interface, storage and sandbox come from the reviewed host. The agent wrote the Python transformation. These observations apply to the supported profile and say nothing about a particular person's product choices.
+
 ## Capacity and recovery drill
 
 One deterministic two-project drill ran 11 attempts per application, seven scripted model calls per project and two active workers at peak. It took 4.246 seconds elapsed, with 3.905 JavaScript worker seconds and 2.597 Python worker seconds overlapping. A stopped backup took 174 ms. Restore and verification took 366 ms. The restored instance held both repositories with matching main commits and refused new jobs until explicitly resumed. These are small fixtures. Real recovery depends on history size, available disk, provider access and remote reconciliation.

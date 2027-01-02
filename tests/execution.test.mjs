@@ -111,3 +111,43 @@ test('revocation, project caps and the global stop all prevent further processin
   assert.equal(await b.runner.one(),false)
   assert.match(b.current().stop.reason,/budget/)
 })
+
+for(const repeat of [false,true])test('a repeated repair creates no commit and '+(repeat?'stops after bounded corrections':'receives a correction before a fresh repair'),async t=>{
+  const provider=fixtureProvider({defect:true})
+  let calls=0,now=Date.now()
+  const attempts=[]
+  const b=bench(t,{clock:()=>now,provider:{
+    async generate(request){
+      if(request.kind==='repair'){
+        attempts.push(request.fields.correction)
+        if(!calls++||repeat)return {value:{source:request.fields.prior,reason:'Repeated response'},tokens:12}
+      }
+      return provider.generate(request)
+    }
+  }})
+  b.newProject()
+  const held=await b.drive()
+  assert.equal(held.phase,'build')
+  const {head,history}=held.tasks[0]
+  assert.equal(history.length,1)
+  const repo=new Repository(b.dir,held.run)
+  assert.equal(repo.head(held.tasks[0].branch),head)
+  let result=held
+  for(let i=0;i<3&&!result.tasks[0].stop&&result.phase!=='done';i++){
+    now+=20000
+    result=await b.drive()
+  }
+  assert.match(attempts[1],/repeated the rejected source/)
+  if(repeat){
+    assert.equal(result.tasks[0].stop.code,'model-output')
+    assert.equal(attempts.length,3)
+    assert.equal(result.tasks[0].head,head)
+    assert.equal(result.tasks[0].failures,1)
+    assert.equal(b.ledger.claim(),null)
+  }else{
+    assert.equal(result.phase,'done')
+    assert.equal(attempts.length,2)
+    assert.notEqual(result.tasks[0].head,head)
+    assert.equal(result.tasks[0].history.length,1)
+  }
+})

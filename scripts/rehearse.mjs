@@ -5,18 +5,22 @@ import {availableReviews} from '../lib/state.mjs'
 import {Repository} from '../lib/repository.mjs'
 import {writeFileSync,mkdirSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
+import {taskSample} from '../web/forms.js'
+import {runFeature} from '../lib/preview.mjs'
 import {stacks} from '../lib/contracts.mjs'
 const base=new Providers()
 const model=process.env.TEAMROOM_DEMO_MODEL||'gemma2:9b'
 
-export async function rehearse(stack,provider=base){
+const cleanTitle=value=>value.trim().replace(/ +/g,' ')
+const direction='Clean a single string by removing spaces at the edges and reducing consecutive spaces inside to one. Keep punctuation and case untouched. Return a string. Use one task.'
+export async function rehearse(stack,provider=base,{taskList=false,onBundle}={}){
   if(!stacks.includes(stack))throw Error('Choose javascript, typescript or python.')
   let clean
   const b=bench({after:fn=>clean=fn},{provider})
   const at=new Date().toISOString()
   const record={stack,at,model,testPrincipals:true,remoteWrites:false,steps:[]}
   try{
-    const p=b.ledger.create({...sample,example:'Given the text EXAMPLE with spaces on both sides, return example with no surrounding spaces.',stack},b.lead)
+    const p=b.ledger.create(taskList?{...taskSample,stack}:{...sample,example:'Given the text EXAMPLE with spaces on both sides, return example with no surrounding spaces.',stack},b.lead)
     b.id=p.id
     b.identity.join(b.partner,b.identity.invite(b.lead,b.id,'operator'))
     b.ledger.grant(b.id,b.lead,b.current().rev,'ollama',model)
@@ -28,10 +32,21 @@ export async function rehearse(stack,provider=base){
       const question=before.questions.find(q=>q.status==='open')
       if(question){
         if(before.decisions.length>2)break
-        b.edit({type:'decide',id:question.id,note:'One input string, one output string. Trim both ends and lowercase it, preserve interior spaces and return the empty string if blank.'},b.partner)
+        b.edit({type:'decide',id:question.id,note:taskList?direction:'One input string, one output string. Trim both ends and lowercase it, preserve interior spaces and return the empty string if blank.'},b.partner)
         continue
       }
-      if(availableReviews(before).length){b.sign();continue}
+      const gate=availableReviews(before)[0]
+      if(gate){
+        if(taskList&&gate.gate==='design'){
+          const tasks=before.design.tasks
+          if(tasks.length!==1||[...tasks[0].tests,...tasks[0].qa].some(row=>typeof row.input!=='string'||row.expected!==cleanTitle(row.input))){
+            b.edit({...gate,type:'return',note:direction},b.partner)
+            continue
+          }
+        }
+        b.sign()
+        continue
+      }
       if(!await b.runner.one()){
         if(!b.ledger.jobs(b.id).some(j=>j.status==='queued'))break
         await new Promise(resolve=>setTimeout(resolve,2100))
@@ -49,6 +64,16 @@ export async function rehearse(stack,provider=base){
       source:t.head&&repo.files(t.head).includes(t.source)?repo.read(t.head,t.source):null,returned:t.history}))
     Object.assign(record,{phase:end.phase,stop:end.stop,usage:end.usage,approvals:end.approvals.map(a=>[a.gate,a.current]),tasks,
       questions:end.questions.map(q=>q.text),contract:end.design?.tasks,final:end.finished?.head,tree:end.finished?.tree})
+    if(taskList&&end.phase==='done'){
+      const task=end.tasks[0],code=repo.read(end.finished.head,task.source)
+      const examples=['  Read   chapter  7!  ','Check A+B','  Call   at  10:20  ','Write Plan_B.','  Math   &   Art  ']
+      for(const input of examples){
+        const {output}=await runFeature({stack,task,code,input})
+        if(output!==cleanTitle(input))throw Error('The completed task failed an independent example.')
+      }
+      record.acceptance=examples.length
+      onBundle?.(repo.bundle())
+    }
     return record
   }finally{await clean()}
 }

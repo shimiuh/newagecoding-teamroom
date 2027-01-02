@@ -17,7 +17,7 @@ export function githubFixture(){
   const commits=new Map([[main,{sha:main,tree:{sha:baseTree},parents:[]}]])
   const branches=new Map([['main',main],['develop',main]])
   const policy=()=>ruleset({checks:config.jobs}).rules
-  const state={rules:{develop:policy(),main:policy()},repo,trees,commits,branches,config,calls:[],issues:[],comments:[],reviews:[],pulls:[],checks:[],lines:[],
+  const state={rules:{develop:policy(),main:policy()},repo,trees,commits,branches,config,calls:[],issues:[],milestones:[],comments:[],reviews:[],pulls:[],checks:[],lines:[],
     relations:{},actions:'success',interrupt:null,deletedJob:false,changedBlob:false,externalMove:false}
   const url='https://github.com/'+config.slug
   const bot={type:'Bot',login:'fixture[bot]',id:11}
@@ -49,6 +49,13 @@ export function githubFixture(){
     state.reviews.push(decision)
     return decision
   }
+  const pushes=new Map()
+  function pushed(sha){
+    const r=pushes.get(sha)
+    if(!r||state.noPush)return []
+    return [{...r,head_branch:state.pushBranch??r.head_branch,
+      status:state.pushResult==='pending'?'in_progress':'completed',conclusion:state.pushResult??'success'}]
+  }
   function runs(sha){
     const pr=prFor(sha)
     if(!pr)return []
@@ -58,8 +65,9 @@ export function githubFixture(){
   }
   function jobs(run){
     const p=state.pulls.find(x=>x.run===run)
-    return config.jobs.map((name,i)=>({name,id:run*10+i,head_sha:p.head.sha,run_id:run,status:'completed',
-      started_at:'2026-03-31T10:00:00Z',completed_at:'2026-03-31T10:01:05Z',conclusion:state.actions,check_run_url:url+'/check-runs/'+(run*10+i),html_url:url+'/actions/runs/'+run+'/job/'+(run*10+i)}))
+    const landed=[...pushes.values()].find(x=>x.id===run)
+    return config.jobs.map((name,i)=>({name,id:run*10+i,head_sha:landed?.head_sha??p.head.sha,run_id:run,status:'completed',
+      started_at:'2026-03-31T10:00:00Z',completed_at:'2026-03-31T10:01:05Z',conclusion:landed?state.pushResult??'success':state.actions,check_run_url:url+'/check-runs/'+(run*10+i),html_url:url+'/actions/runs/'+run+'/job/'+(run*10+i)}))
   }
   function get(path,search){
     if(!path)return repo
@@ -73,6 +81,11 @@ export function githubFixture(){
     if(path.startsWith('/git/trees/')){
       const sha=path.split('/').at(-1)
       return {sha,truncated:false,tree:trees.get(sha)}
+    }
+    if(path==='/milestones')return state.milestones
+    if(path.startsWith('/milestones/')){
+      const item=state.milestones.find(row=>row.number===Number(path.split('/')[2]))
+      return {...item,open_issues:state.issues.filter(t=>t.milestone?.id===item.id&&t.state==='open').length}
     }
     if(path==='/issues')return state.issues
     if(path==='/pulls')return state.pulls.map(updatePR)
@@ -92,12 +105,11 @@ export function githubFixture(){
     }
     if(section==='contents')return {type:'file',sha:state.changedBlob?hash('changed'):config.workflowBlob}
     if(section==='actions'){
-      if(path==='/actions/runs')return {workflow_runs:runs(search.get('head_sha'))}
+      if(path==='/actions/runs')return {workflow_runs:search.get('event')==='push'?pushed(search.get('head_sha')):runs(search.get('head_sha'))}
       return {jobs:state.deletedJob?jobs(Number(kind)).slice(0,1):jobs(Number(kind))}
     }
     if(section==='commits'){
-      const run=runs(k)[0]
-      const receipt=run?jobs(run.id).map(job=>({...job,check_suite:{id:run.id},app:{id:state.imposterApp?20:15368}})):[]
+      const receipt=[...runs(k),...pushed(k)].flatMap(run=>jobs(run.id).map(job=>({...job,check_suite:{id:run.id},app:{id:state.imposterApp?20:15368}})))
       return {check_runs:[...receipt,...state.checks.filter(c=>c.head_sha===k)]}
     }
     throw Error('Unexpected GET '+path)
@@ -121,9 +133,17 @@ export function githubFixture(){
       branches.set(key,body.sha)
       return {sha:body.sha}
     }
+    if(path==='/milestones'){
+      const n=number()
+      const row={...body,number:n,id:n+9000,state:'open',html_url:url+'/milestone/'+n}
+      state.milestones.push(row)
+      return row
+    }
+    if(path.startsWith('/milestones/')&&method==='PATCH')return Object.assign(state.milestones.find(row=>row.number===Number(path.split('/')[2])),body)
     if(path==='/issues'){
       const n=number()
-      const row={...body,number:n,id:n+5000,state:'open',html_url:url+'/issues/'+n}
+      const row={...body,number:n,id:n+5000,node_id:'issue-'+n,state:'open',html_url:url+'/issues/'+n}
+      if(body.milestone)row.milestone=state.milestones.find(v=>v.number===body.milestone)
       state.issues.push(row)
       return row
     }
@@ -159,6 +179,9 @@ export function githubFixture(){
       assert.equal(body.merge_method,'merge')
       pr.merged=true;pr.state='closed'
       branches.set(pr.base.ref,pr.merge_commit_sha)
+      const run=number()
+      pushes.set(pr.merge_commit_sha,{id:run,path:workflow,repository:repo,head_repository:repo,event:'push',head_sha:pr.merge_commit_sha,
+        head_branch:pr.base.ref,pull_requests:[],check_suite_id:run,html_url:url+'/actions/runs/'+run,run_attempt:1})
       return {merged:true,sha:pr.merge_commit_sha}
     }
     if(section==='pulls'&&method==='PATCH')return Object.assign(getPR(n),body)
