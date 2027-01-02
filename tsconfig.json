@@ -11,6 +11,7 @@
     "web/forms.js",
     "web/workflow.js",
     "web/plan-model.js",
+    "web/archive.js",
     "web/views.js",
     "web/panels.js",
     "web/store.js",

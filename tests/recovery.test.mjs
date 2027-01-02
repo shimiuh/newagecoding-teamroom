@@ -110,3 +110,41 @@ test('plan tasks retain the original revision, status and prerequisites, with pe
   assert.equal(readArchive(ledger,lead,ref).snapshot.tasks[0].status,'open')
   assert.equal(archives(ledger,partner).length,0)
 })
+
+test('supporting notes are pinned to the original task set, kept private and excluded from a new intake',t=>{
+  const {ledger,lead,partner}=bench(t)
+  const revision='d'.repeat(40)
+  const snapshot={revision,name:'Training set',tasks:[{id:'R1',title:'Check the input',stage:'A1',status:'done',pre:[],parents:[],
+    ref:'plan.md',work:'Save a short label',test:'Return the new value'}],parents:[],inputs:[{id:'R1',title:'Sample input'}],gates:[],
+    cases:[{id:'C1',a1:['R1'],a2:[],local:'missing',title:'Empty string'}],sync:[],render:[],google:[],
+    evidence:{internal:{rows:[]},routes:{rows:[]},capabilities:{rows:[]}}}
+  const item={ids:['R1'],text:'Owner-only supporting note',source:'internal notes'}
+  const notes={revision,items:[item]}
+  for(const invalid of [null,{...notes,revision:'f'.repeat(40)},{revision,items:[{...item,ids:['R2']}]},
+    {revision,items:[{...item,ids:['R1','R1']}]},{revision,items:[{...item,source:''}]}]){
+    assert.throws(()=>storePlan(ledger,lead,snapshot,invalid))
+  }
+  assert.deepEqual(archives(ledger,lead),[])
+  storePlan(ledger,lead,snapshot)
+  const ref=archives(ledger,lead)[0]
+  const before=archiveView(ledger,lead,ref)
+  assert.equal(storePlan(ledger,lead,snapshot,notes).exists,true)
+  assert.equal(storePlan(ledger,lead,snapshot,notes).exists,true)
+  assert.throws(()=>storePlan(ledger,lead,snapshot,{revision,items:[]}),/Different notes/)
+  assert.deepEqual(archiveView(ledger,lead,ref).findings,[item])
+  assert.throws(()=>archiveView(ledger,partner,ref))
+  storePlan(ledger,partner,snapshot)
+  assert.deepEqual(archiveView(ledger,partner,ref).findings,[])
+  const project=fromArchive(ledger,lead,{...ref,task:'R1'},'python')
+  assert.ok(!JSON.stringify(project).includes(item.text))
+  const edit={ref,task:'R1',section:'inputs',status:'partial',note:'Verify the example.'}
+  assert.throws(()=>markPlan(ledger,lead,{...edit,version:before.version}),{code:'stale'})
+  const version=archiveView(ledger,lead,ref).version
+  for(const section of ['bad','inputs/','cases','__proto__'])assert.throws(()=>markPlan(ledger,lead,{...edit,section,version}),/Choose a record/)
+  const result=markPlan(ledger,lead,{...edit,version})
+  assert.deepEqual(result.marks.map(([key])=>key),['inputs/R1'])
+  const stored=markPlan(ledger,lead,{...edit,section:'cases',task:'C1',version:result.version})
+  assert.equal(stored.marks.length,2)
+  assert.deepEqual(readArchive(ledger,lead,ref).snapshot,snapshot)
+  assert.deepEqual(archiveView(ledger,partner,ref).marks,[])
+})

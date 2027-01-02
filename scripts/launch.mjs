@@ -1,13 +1,12 @@
 import { createHmac } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { writeFileSync,renameSync,existsSync,unlinkSync,lstatSync } from 'node:fs'
+import { writeFileSync,renameSync,existsSync,unlinkSync,lstatSync,readFileSync,openSync,fstatSync,closeSync,constants } from 'node:fs'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { dataHome,backup,restore } from '../lib/recovery.mjs'
 import { Ledger,privateRoot } from '../lib/ledger.mjs'
 import { Identity } from '../lib/identity.mjs'
 import { preparePlan,storePlan } from '../lib/migration.mjs'
-import { readFileSync } from 'node:fs'
 import { id } from '../lib/errors.mjs'
 import { pathToFileURL } from 'node:url'
 
@@ -97,6 +96,19 @@ export async function launch(startWorkspace){
   process.once('SIGTERM',shutdown)
 }
 
+export function privateSource(file,limit=10_000_000){
+  const fd=openSync(file,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK)
+  try{
+    const stat=fstatSync(fd)
+    if(!stat.isFile()||stat.uid!==process.getuid()||stat.mode&0o077||stat.size>limit)throw Error('Choose a small owner-only regular file.')
+    const bytes=readFileSync(fd)
+    if(bytes.length>limit)throw Error('Source is too large.')
+    return JSON.parse(bytes.toString('utf8'))
+  }catch{
+    throw Error('Choose an owner-only regular JSON file within the size limit.')
+  }finally{closeSync(fd)}
+}
+
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   process.umask(0o077)
   const [action,file,value,checksum]=process.argv.slice(2)
@@ -110,13 +122,11 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     try{
       if(action==='backup')console.log(backup(db,file))
       else if(action==='prepare-plan'){
-        const stat=lstatSync(file)
-        if(!stat.isFile()||stat.uid!==process.getuid()||stat.mode&0o077||stat.size>10_000_000)throw Error('Choose an owner-only regular plan file.')
-        console.log(preparePlan(db,JSON.parse(readFileSync(file,'utf8'))))
+        console.log(preparePlan(db,privateSource(file),value?privateSource(value,2_000_000):undefined))
       }else if(action==='plan'){
         const user=db.get('SELECT id FROM users WHERE login=? AND disabled=0',value)
         if(!user)throw Error('Select an active local user.')
-        console.log(storePlan(db,user.id,JSON.parse(readFileSync(file,'utf8'))))
+        console.log(storePlan(db,user.id,privateSource(file),checksum?privateSource(checksum,2_000_000):undefined))
       }else throw Error('Choose owner, prepare-plan, plan, backup or restore.')
     }finally{db.close()}
   }
