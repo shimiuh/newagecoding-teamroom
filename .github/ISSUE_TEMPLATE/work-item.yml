@@ -1,0 +1,37 @@
+name: Implementation task
+description: Define one reviewable change with verifiable acceptance checks.
+title: "[Task] "
+body:
+  - type: markdown
+    attributes:
+      value: Use synthetic examples. Exclude credentials, private chats, customer names and operational records.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem, user and measurable outcome
+    validations:
+      required: true
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Scope, exclusions, allowed paths and dependencies
+    validations:
+      required: true
+  - type: textarea
+    id: requirements
+    attributes:
+      label: Requirement IDs, examples and acceptance checks
+    validations:
+      required: true
+  - type: textarea
+    id: inputs
+    attributes:
+      label: Input revisions, test profile and evidence required
+    validations:
+      required: true
+  - type: input
+    id: owner
+    attributes:
+      label: Responsible role and assigned human decision owner
+    validations:
+      required: true
